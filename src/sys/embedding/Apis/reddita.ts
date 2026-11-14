@@ -1,5 +1,5 @@
 // src/sys/embedding/Apis/reddita.ts
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder } from "discord.js";
+import { ButtonBuilder, ButtonStyle, ContainerBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder } from "discord.js";
 import { ApiHandler, pMSGin, pResult } from "../embedingSwitch";
 import { RedditPost } from "../../zGears/RedditApi";
 import { error } from "../../logging";
@@ -67,15 +67,16 @@ export class redditMeltrys implements ApiHandler {
 
         const box = new ContainerBuilder();
         const inCall = `> ## Nuevo post en Reddit ${dta.from ? ` de ${dta.from}` : ""}` + (pMsg.isSpoiler ? "\n NSFW POST EN CANAL NO NSFW" : "");
-        const actionRow = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setLabel("URL Post").setURL(dta.url).setStyle(ButtonStyle.Link));
+        const endChunk = new SectionBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(BottomTxt))
+            .setButtonAccessory(new ButtonBuilder().setLabel("URL Post").setURL(dta.url).setStyle(ButtonStyle.Link));
         // dataComp
         if (pMsg.intCall) box.addTextDisplayComponents(new TextDisplayBuilder().setContent(inCall)).addSeparatorComponents(parte);
         if (dta.from) box.addTextDisplayComponents(new TextDisplayBuilder().setContent(toptxt)).addSeparatorComponents(parte)
         box.addTextDisplayComponents(new TextDisplayBuilder().setContent(text)).addSeparatorComponents(parte);
         box.addMediaGalleryComponents(gallery);
         if (galleryExt.items.length > 0) { box.addSeparatorComponents(parte).addTextDisplayComponents(new TextDisplayBuilder().setContent("> **Galeria parte 2**")).addMediaGalleryComponents(galleryExt) }
-        box.addActionRowComponents(actionRow);
-        box.addSeparatorComponents(parte).addTextDisplayComponents(new TextDisplayBuilder().setContent(BottomTxt)).setAccentColor(0xFF4500).setSpoiler(spoiler);
+
+        box.addSeparatorComponents(parte).addSectionComponents(endChunk).setAccentColor(0xFF4500).setSpoiler(spoiler)
 
         itemPack.push(box);
 

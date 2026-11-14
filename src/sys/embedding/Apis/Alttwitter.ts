@@ -1,5 +1,5 @@
 // src/sys/embedding/Apis/PixivAPI.ts
-import { AttachmentBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ThumbnailBuilder, SectionBuilder } from "discord.js";
+import { AttachmentBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ThumbnailBuilder, SectionBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
 import { ApiHandler, pMSGin, pResult } from "../embedingSwitch"
 import { debug, error } from "../../logging";
 import { translate } from '@vitalets/google-translate-api';
@@ -45,7 +45,7 @@ export class xTwitterCustom implements ApiHandler {
         try {
             const files: AttachmentBuilder[] = [], filesQuo: AttachmentBuilder[] = [], components: any[] = [];
             // Formato plano
-            const TopTxt = `## ${emojis.int.user} ${xData.userName.length > 20 ? xData.userName.slice(0, 20) + `...` : xData.userName} ([@${xData.showName}](${xData.urlPost})) \n${xData.stats}`
+            const TopTxt = `### ${emojis.int.user} ${xData.userName.length > 20 ? xData.userName.slice(0, 20) + `...` : xData.userName} \n[@${xData.showName}](https://x.com/${xData.showName}) \n${xData.stats}`
             const BottomTxt = `${emojis.logos.twitter} ***X|Twitter • by Meltryllis Api *** `;
 
             let tweDes = "", tweTl = "";
@@ -123,26 +123,31 @@ export class xTwitterCustom implements ApiHandler {
             // ensambler
             const parte = new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
             const container = new ContainerBuilder();
-            if (pMsg.intCall) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ## Nuevo Post de @${xData.showName}`)).addSeparatorComponents(parte)
-            container.addSectionComponents(topChunk).addSeparatorComponents(parte)
+            if (pMsg.intCall) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ## Nuevo Post de @${xData.showName}`)).addSeparatorComponents(parte);
+            container.addSectionComponents(topChunk);
             if (outText) { container.addTextDisplayComponents(new TextDisplayBuilder().setContent(outText)) };
             if (gallegry.items.length > 0) container.addMediaGalleryComponents(gallegry);
-            if (gallegryExt.items.length > 0) container.addSeparatorComponents(parte).addMediaGalleryComponents(gallegryExt);
+            if (gallegryExt.items.length > 0) container.addMediaGalleryComponents(gallegryExt);
             // txtQue
             if (wQuote) {
                 let outTxtQuote: string | undefined = undefined;
                 if (xData.tQuote && (xData.tQuote.author || xData.tQuote.url || xData.tQuote.txt)) {
                     const quoUser = xData.tQuote.name ? (xData.tQuote.name.length > 28 ? xData.tQuote.name.slice(0, 25) + `...` : xData.tQuote.name) : "Usuario desconocido!!";
-                    const quoUrl = (xData.tQuote.url && xData.tQuote.author) ? `([@${xData.tQuote.author}](${xData.tQuote.url}))` : `URL no encontrada!`
+                    const quoUrl = (xData.tQuote.url && xData.tQuote.author) ? `\n[@${xData.tQuote.author}](https://x.com/${xData.tQuote.author})` : `URL no encontrada!`
                     const citTxt = xData.tQuote?.txt ?? "...";
-                    outTxtQuote = `**Citado:** \n ${`> ** ${emojis.int.user} ${quoUser} ${quoUrl}** \n ${xData.tQuote.stats}`} \n\n ${(outText && outText.length > 2000) ? citTxt.slice(0, 1000) + "..." : citTxt}`;
+                    outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} \n ${xData.tQuote.stats}`} \n\n ${(outText && outText.length > 2000) ? citTxt.slice(0, 1000) + "..." : citTxt}`;
                 }
-                if (outTxtQuote) { container.addSeparatorComponents(parte).addTextDisplayComponents(new TextDisplayBuilder().setContent(outTxtQuote)); }
+                if (outTxtQuote) {
+                    const quoTop = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: xData.tQuote.avtrPic } })).addTextDisplayComponents(new TextDisplayBuilder().setContent(outTxtQuote));
+                    container.addSeparatorComponents(parte).addSectionComponents(quoTop);
+                }
                 if (gallegryQuo.items.length > 0) { container.addMediaGalleryComponents(gallegryQuo); }
-                if (gallegryQuoExt.items.length > 0) { container.addSeparatorComponents(parte).addMediaGalleryComponents(gallegryQuoExt); }
+                if (gallegryQuoExt.items.length > 0) { container.addMediaGalleryComponents(gallegryQuoExt); }
             };
             // close
-            container.addSeparatorComponents(parte).addTextDisplayComponents(new TextDisplayBuilder().setContent(BottomTxt)).setAccentColor(0x000055).setSpoiler(spoiler);
+            const postBtn = new ButtonBuilder().setLabel("URL Post").setURL(xData.urlPost).setStyle(ButtonStyle.Link);
+            const endChunk = new SectionBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(BottomTxt)).setButtonAccessory(postBtn);
+            container.addSeparatorComponents(parte).addSectionComponents(endChunk).setAccentColor(0x000055).setSpoiler(spoiler);
 
             components.push(container);
             // === filesitos === //
@@ -167,7 +172,7 @@ interface twitterData {
     hasMedias: boolean, tweetDesc?: string, tweetTl?: { oTxT: string, oLng: string },
     kchMedia: mediosDta,
     tQuote: {
-        txt?: string, author?: string, url?: string, name?: string,
+        txt?: string, author?: string, url?: string, name?: string, avtrPic: string,
         kchMedia: mediosDta,
         stats: string
     }
@@ -215,6 +220,7 @@ interface ApiFxResponse {
             author?: {
                 screen_name?: string;
                 name?: string;
+                avatar_url?: string
             }
             likes?: number;
             replies?: number;
@@ -293,6 +299,7 @@ class xTwitter {
                     name: Data.status?.quote?.author?.name,
                     url: Data.status?.quote?.url,
                     kchMedia: getsQuo,
+                    avtrPic: Data.status?.quote?.author?.avatar_url || 'https://pbs.twimg.com/profile_images/1955359038532653056/OSHY3ewP_200x200.jpg',
                     stats: this.numShort({ likes: Data.status?.quote?.likes, reTwi: Data.status?.quote?.reposts, resp: Data.status?.quote?.replies, views: Data.status?.quote?.views, book: Data.status?.quote?.bookmarks }),
                 },
             };
@@ -313,7 +320,7 @@ class xTwitter {
             else return pNumber.toString();
         }
 
-        return (`### ${emojis.int.like}: ${doIt(dta.likes)} ${pipe} ${emojis.int.bookmarks}: ${doIt(dta.book)} ${pipe} ${emojis.int.rtweet}: ${doIt(dta.reTwi)} ${pipe} ${emojis.int.comento}: ${doIt(dta.resp)} ${pipe} ${emojis.int.see}: ${doIt(dta.views)}`)
+        return (`${emojis.int.like}: ${doIt(dta.likes)} ${pipe} ${emojis.int.bookmarks}: ${doIt(dta.book)} ${pipe} ${emojis.int.rtweet}: ${doIt(dta.reTwi)} ${pipe} ${emojis.int.comento}: ${doIt(dta.resp)} ${pipe} ${emojis.int.see}: ${doIt(dta.views)}`)
     }
 
     private static async downMedias(dta: allMedia[]): Promise<mediosDta> {
