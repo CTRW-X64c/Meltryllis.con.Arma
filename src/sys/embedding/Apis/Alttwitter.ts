@@ -1,5 +1,5 @@
 // src/sys/embedding/Apis/PixivAPI.ts
-import { AttachmentBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize } from "discord.js";
+import { AttachmentBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ThumbnailBuilder, SectionBuilder } from "discord.js";
 import { ApiHandler, pMSGin, pResult } from "../embedingSwitch"
 import { debug, error } from "../../logging";
 import { translate } from '@vitalets/google-translate-api';
@@ -36,15 +36,16 @@ export class xTwitterCustom implements ApiHandler {
         const lang = matchLang ? matchLang[1].toLowerCase() : undefined;
         const iLang = (lang && lang.length === 2) ? lang : undefined;
         const wQuote = (pMsg.url.endsWith("/q") || pMsg.url.endsWith("/Q")) ? false : true;
+        const mosaic = (pMsg.url.endsWith("/m") || pMsg.url.endsWith("/M")) ? true : false;
         const spoiler = pMsg.isSpoiler === true;
         // get dta
-        const xData = await xTwitter.getTweetData(xId, iLang);
+        const xData = await xTwitter.getTweetData(xId, mosaic, iLang);
         if (!xData) return { ok: false };
         if (!xData.hasMedias && !xData.tweetDesc) return { ok: false };
         try {
             const files: AttachmentBuilder[] = [], filesQuo: AttachmentBuilder[] = [], components: any[] = [];
             // Formato plano
-            const TopTxt = `> ### ${emojis.int.user} ${xData.userName.length > 28 ? xData.userName.slice(0, 25) + `...` : xData.userName} ([@${xData.showName}](${xData.urlPost})) \n${xData.stats}`
+            const TopTxt = `## ${emojis.int.user} ${xData.userName.length > 20 ? xData.userName.slice(0, 20) + `...` : xData.userName} ([@${xData.showName}](${xData.urlPost})) \n${xData.stats}`
             const BottomTxt = `${emojis.logos.twitter} ***X|Twitter • by Meltryllis Api *** `;
 
             let tweDes = "", tweTl = "";
@@ -116,11 +117,14 @@ export class xTwitterCustom implements ApiHandler {
                     }
                 }
             }
+            //Topinfo
+            const topChunk = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: xData.avatarPic } })).addTextDisplayComponents(new TextDisplayBuilder()
+                .setContent(TopTxt + (xData.kchMedia.overFile ? `\nEn galerías con más de 5 videos puede mostrarse mal o no cargar!!` : "")));
             // ensambler
             const parte = new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
             const container = new ContainerBuilder();
             if (pMsg.intCall) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ## Nuevo Post de @${xData.showName}`)).addSeparatorComponents(parte)
-            container.addTextDisplayComponents(new TextDisplayBuilder().setContent(TopTxt + (xData.kchMedia.overFile ? `\n> En galerías con más de 5 videos puede mostrarse mal o no cargar!!` : ""))).addSeparatorComponents(parte);
+            container.addSectionComponents(topChunk).addSeparatorComponents(parte)
             if (outText) { container.addTextDisplayComponents(new TextDisplayBuilder().setContent(outText)) };
             if (gallegry.items.length > 0) container.addMediaGalleryComponents(gallegry);
             if (gallegryExt.items.length > 0) container.addSeparatorComponents(parte).addMediaGalleryComponents(gallegryExt);
@@ -188,6 +192,10 @@ interface ApiFxResponse {
         bookmarks?: number;
         media?: {
             all?: allMedia[]
+            mosaic?: {
+                type?: string,
+                formats?: { jpeg?: string, webp?: string }
+            }
         };
         translation?: {
             text?: string
@@ -215,6 +223,10 @@ interface ApiFxResponse {
             bookmarks?: number;
             media?: {
                 all?: allMedia[];
+                mosaic?: {
+                    type?: string,
+                    formats?: { jpeg?: string, webp?: string }
+                }
             }
             translation?: {
                 text: string
@@ -229,7 +241,7 @@ class xTwitter {
 
     private static get headers() { return { method: 'GET' }; }
 
-    public static async getTweetData(idX: string, tlLang?: string): Promise<twitterData | null> {
+    public static async getTweetData(idX: string, mosaic: boolean, tlLang?: string): Promise<twitterData | null> {
         try {
             let callURl = tlLang ? `https://api.fxtwitter.com/2/status/${idX}?lang=${tlLang}` : `https://api.fxtwitter.com/2/status/${idX}`;
             const call = await fetch(callURl, { headers: this.headers });
@@ -256,8 +268,11 @@ class xTwitter {
                 }
             }
 
-            const gets = await this.downMedias(postDta);
-            const getsQuo = await this.downMedias(quoDta);
+            const posMosaic = Data.status?.media?.mosaic?.formats?.jpeg ?? Data.status?.media?.mosaic?.formats?.webp;
+            const gets = mosaic ? (posMosaic ? { dtaMedia: [{ url: posMosaic }], overFile: false } : await this.downMedias(postDta)) : await this.downMedias(postDta);
+
+            const quoMosaic = Data.status?.quote?.media?.mosaic?.formats?.jpeg ?? Data.status?.quote?.media?.mosaic?.formats?.webp;
+            const getsQuo = mosaic ? (quoMosaic ? { dtaMedia: [{ url: quoMosaic }], overFile: false } : await this.downMedias(quoDta)) : await this.downMedias(quoDta);
 
             if ((postDta.length + quoDta.length) > 0) hasMedia = true;
 
@@ -268,7 +283,7 @@ class xTwitter {
                 stats: this.numShort({ likes: Data.status?.likes, reTwi: Data.status?.reposts, resp: Data.status?.replies, views: Data.status?.views, book: Data.status?.bookmarks }),
                 tweetDesc: txtOut,
                 tweetTl: TlData, //fixDes.Tl ? { oTxT: tlReq, oLng: fixDes.Tl.oLng } : undefined, //fixDes.Tl.oTxt
-                avatarPic: Data.status?.author?.avatar_url || 'https://abs.twimg.com/favicons/twitter.ico',
+                avatarPic: Data.status?.author?.avatar_url || 'https://pbs.twimg.com/profile_images/1955359038532653056/OSHY3ewP_200x200.jpg',
                 hasMedias: hasMedia,
                 kchMedia: gets,
                 //quoteData
@@ -298,7 +313,7 @@ class xTwitter {
             else return pNumber.toString();
         }
 
-        return (`> ${emojis.int.like}: ${doIt(dta.likes)} ${pipe} ${emojis.int.bookmarks}: ${doIt(dta.book)} ${pipe} ${emojis.int.rtweet}: ${doIt(dta.reTwi)} ${pipe} ${emojis.int.comento}: ${doIt(dta.resp)} ${pipe} ${emojis.int.see}: ${doIt(dta.views)}`)
+        return (`### ${emojis.int.like}: ${doIt(dta.likes)} ${pipe} ${emojis.int.bookmarks}: ${doIt(dta.book)} ${pipe} ${emojis.int.rtweet}: ${doIt(dta.reTwi)} ${pipe} ${emojis.int.comento}: ${doIt(dta.resp)} ${pipe} ${emojis.int.see}: ${doIt(dta.views)}`)
     }
 
     private static async downMedias(dta: allMedia[]): Promise<mediosDta> {
