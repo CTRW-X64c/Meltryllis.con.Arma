@@ -75,7 +75,6 @@ export class redditMeltrys implements ApiHandler {
         box.addTextDisplayComponents(new TextDisplayBuilder().setContent(text)).addSeparatorComponents(parte);
         box.addMediaGalleryComponents(gallery);
         if (galleryExt.items.length > 0) { box.addSeparatorComponents(parte).addTextDisplayComponents(new TextDisplayBuilder().setContent("> **Galeria parte 2**")).addMediaGalleryComponents(galleryExt) }
-
         box.addSeparatorComponents(parte).addSectionComponents(endChunk).setAccentColor(0xFF4500).setSpoiler(spoiler)
 
         itemPack.push(box);
