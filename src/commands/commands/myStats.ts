@@ -7,6 +7,7 @@ import { getGuildReplacementConfig } from "../../sys/DB-Engine/links/Embed";
 import { countItems, FeedTables } from "../../sys/DB-Engine/database";
 import { getConfigMap } from "../../sys/DB-Engine/links/ReplyBots";
 import { getRoleAssignments } from "../../sys/DB-Engine/links/Rolemoji";
+import { rMetaList } from "../../sys/embedding/embedingConfig";
 
 export async function registerSrvStatsCommand(): Promise<SlashCommandBuilder[]> {
     const myStsts = new SlashCommandBuilder()
@@ -105,7 +106,7 @@ async function getStats(interaction: ChatInputCommandInteraction, guild: Guild) 
 
 // ============== Aux ============== //
 async function sociales(guild: string) { // X, Reddit, Youtube, Pixiv...
-    const social: FeedTables[] = ['mangadex_feeds', 'reddit_feeds', 'youtube_feeds', 'followTweetX', 'pixivData', `blueskya`]
+    const social: FeedTables[] = ['mangadex_feeds', 'reddit_feeds', 'youtube_feeds', 'followTweetX', 'pixivdata', `blueskya`]
     const AT: Record<string, string> = { "mangadex_feeds": "Mangadex", "reddit_feeds": "Reddit", "youtube_feeds": "Youtube", "followTweetX": "Twitter", "pixivData": "Pixiv", "blueskya": "Bluesky" }
     const lines: string[] = [];
 
@@ -122,10 +123,12 @@ async function embed(guild: string): Promise<string> { // embed
     if (!getDta || getDta.size === 0) return "No hay configuraciones establecidas!";
 
     const lines: string[] = [];
+    const keyList = rMetaList.map((lcl) => lcl.dbKey);
     let count = 0;
     for (const [key, dta] of getDta) {
         count++;
-        lines.push(`**Clave:** ${key} | **Enable:** ${dta.enabled ? emjs.cmn.ok : emjs.cmn.fail} | **Custom:** ${dta.custom_url ? dta.custom_url : emjs.cmn.fail}`);
+        const isApi = (keyList.includes(key)) ? false : true;
+        lines.push(`${isApi ? "API: " : "**Remplazer:** "} ${key} | **Enable:** ${dta.enabled ? emjs.cmn.ok : emjs.cmn.fail} ${isApi ? "" : ` | **Custom:** ${dta.custom_url ? dta.custom_url : emjs.cmn.fail}`}`);
         if (count >= 8) break;
     };
     if (count >= 8) lines.push(`mostrando ${count}/${getDta.size} usa \`/test\` para mas info`)

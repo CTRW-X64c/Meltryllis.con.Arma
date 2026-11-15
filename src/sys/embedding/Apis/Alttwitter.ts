@@ -43,7 +43,7 @@ export class xTwitterCustom implements ApiHandler {
         if (!xData) return { ok: false };
         if (!xData.hasMedias && !xData.tweetDesc) return { ok: false };
         try {
-            const files: AttachmentBuilder[] = [], filesQuo: AttachmentBuilder[] = [], components: any[] = [];
+            const files: AttachmentBuilder[] = [], components: any[] = [];
             // Formato plano
             const TopTxt = `### ${emojis.int.user} ${xData.userName.length > 20 ? xData.userName.slice(0, 20) + `...` : xData.userName} \n[@${xData.showName}](https://x.com/${xData.showName}) \n${xData.stats}`
             const BottomTxt = `${emojis.logos.twitter} ***X|Twitter • by Meltryllis Api *** `;
@@ -79,7 +79,7 @@ export class xTwitterCustom implements ApiHandler {
                 for (const XRa of fPart) {
                     if (XRa.file) {
                         gallegry.addItems(new MediaGalleryItemBuilder().setURL(`attachment://${XRa.file.name}`));
-                        filesQuo.push(XRa.file)
+                        files.push(XRa.file)
                     }
                     else { gallegry.addItems(new MediaGalleryItemBuilder().setURL(XRa.url)) }
                 }
@@ -89,7 +89,7 @@ export class xTwitterCustom implements ApiHandler {
                     for (const XRb of sPart) {
                         if (XRb.file) {
                             gallegryExt.addItems(new MediaGalleryItemBuilder().setURL(`attachment://${XRb.file.name}`));
-                            filesQuo.push(XRb.file)
+                            files.push(XRb.file)
                         } else { gallegryExt.addItems(new MediaGalleryItemBuilder().setURL(XRb.url)) }
                     }
                 }
@@ -102,7 +102,7 @@ export class xTwitterCustom implements ApiHandler {
                 for (const XTa of fPart) {
                     if (XTa.file) {
                         gallegryQuo.addItems(new MediaGalleryItemBuilder().setURL(`attachment://${XTa.file.name}`));
-                        filesQuo.push(XTa.file)
+                        files.push(XTa.file)
                     }
                     else { gallegryQuo.addItems(new MediaGalleryItemBuilder().setURL(XTa.url)) }
                 }
@@ -112,7 +112,7 @@ export class xTwitterCustom implements ApiHandler {
                     for (const XTb of sPart) {
                         if (XTb.file) {
                             gallegryQuoExt.addItems(new MediaGalleryItemBuilder().setURL(`attachment://${XTb.file.name}`));
-                            filesQuo.push(XTb.file)
+                            files.push(XTb.file)
                         } else { gallegryQuoExt.addItems(new MediaGalleryItemBuilder().setURL(XTb.url)) }
                     }
                 }
@@ -150,12 +150,8 @@ export class xTwitterCustom implements ApiHandler {
             container.addSeparatorComponents(parte).addSectionComponents(endChunk).setAccentColor(0x000055).setSpoiler(spoiler);
 
             components.push(container);
-            // === filesitos === //
-            const outFiles: AttachmentBuilder[] = [];
-            if (files) outFiles.push(...files);
-            if (wQuote && filesQuo) outFiles.push(...filesQuo);
-            // out
-            return { ok: true, pack: [{ [xId]: { files: outFiles, components: components, isV2: true } }] };
+            // === filesitos === //            // out
+            return { ok: true, pack: [{ [xId]: { files: files, components: components, isV2: true } }] };
 
         } catch (e) {
             error(`[xTwitterCustom] Error al enviar:`);

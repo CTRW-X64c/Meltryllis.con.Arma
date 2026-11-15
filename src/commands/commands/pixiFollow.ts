@@ -89,7 +89,7 @@ async function followPixModal(int: ChatInputCommandInteraction) {
             novels: rawType.includes("novelas") ? true : false,
         };
         // limits
-        const conty = await countItems(guild.id, 'pixivData');
+        const conty = await countItems(guild.id, 'pixivdata');
         const limit = await getGuildLimits(guild.id);
         if ((conty >= limit.pixiMax)) {
             await submitInt.editReply({ content: i18next.t("common:Errores.servLimit", { a1: conty, a2: limit.pixiMax }) });
