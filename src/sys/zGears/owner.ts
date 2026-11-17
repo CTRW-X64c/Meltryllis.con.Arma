@@ -11,7 +11,7 @@ import { addStatusBD, addTempStatus, changeTimmer, clerTempStatus, deleteStatusB
 import { addSite, deleteSite, deletLast, editDomain, embedingList } from "../embedding/domainChecker";
 import lavalinkManager, { addNodeBD, removeNodeBD, listNode } from "../../bgProcess/lavalinkConnect";
 import { chkServices, list, newTimmerService, restartService, restore } from "./_managerServices";
-
+import { entersState, getVoiceConnection, joinVoiceChannel, VoiceConnectionStatus } from "@discordjs/voice";
 
 /* ================================================================== Listado de comandos ================================================================== */
 const listCom = [
@@ -23,6 +23,7 @@ const listCom = [
     { name: "Cambiar timmers", value: "timmer" },
     { name: "Lista de servidores", value: "list" },
     { name: "Parametros de Servers", value: "rules" },
+    { name: "Conectar a canal", value: "chtst" },
     { name: "Reiniciar", value: "restart" },
     { name: "Abandonar servidor", value: "leave" },
     { name: "Purgar configuracion de server de la BD", value: "purge" },
@@ -66,7 +67,7 @@ export async function handleOwnerCommands(interaction: ChatInputCommandInteracti
         }); return
     }
 
-    const noTkn = ["restart", "checkdomains", "list", "status", "dominios", "lavalink", "timmer"];
+    const noTkn = ["restart", "checkdomains", "list", "status", "dominios", "lavalink", "timmer", "chtst"];
     if (noTkn.includes(subcommand)) {
         await runCommand(interaction, subcommand, serverId, idUsr, data);
         return;
@@ -184,6 +185,8 @@ async function runCommand(integrations: any, subcommand: string, serverId: strin
             await lavalinkTools(integrations, data); break
         case "timmer":
             await timmerServices(integrations, data); break
+        case "chtst":
+            await tstoCh(integrations); break
         default:
             await integrations.reply({ content: "Subcomando no reconocido.", flags: MessageFlags.Ephemeral });
     }
@@ -848,6 +851,68 @@ async function timmerServices(interaction: ChatInputCommandInteraction, data: st
             }
         }
     } catch { await interaction.editReply("Error al procesar el comando!!") }
+}
+
+/* ================================================================== tstChannel ================================================================== */
+
+async function tstoCh(interaction: ChatInputCommandInteraction) {
+    const { guild, user } = interaction;
+    if (!guild) {
+        await interaction.reply({ content: "Este comando solo se puede ejecutar en servidores.", flags: MessageFlags.Ephemeral });
+        return;
+    }
+
+    const member = guild.members.cache.get(user.id) ?? await guild.members.fetch(user.id).catch(() => null);
+    if (!member) {
+        await interaction.reply({ content: "No se pudo obtener tu información en este servidor.", flags: MessageFlags.Ephemeral });
+        return;
+    }
+
+    const userCh = member.voice.channel;
+    if (!userCh) {
+        await interaction.reply({ content: "Debes estar en un canal de voz para usar este comando.", flags: MessageFlags.Ephemeral });
+        return;
+    }
+
+    const me = guild.members.me?.voice.channel;
+    if (me && me.id === userCh.id) {
+        const connection = getVoiceConnection(guild.id);
+        if (connection) {
+            connection.destroy();
+            await interaction.reply({ content: `Me desconecté de **${userCh.name}**.`, flags: MessageFlags.Ephemeral });
+        } else {
+            await guild.members.me?.voice.disconnect().catch(() => null);
+            await interaction.reply({ content: "Desconectado del canal.", flags: MessageFlags.Ephemeral });
+        }
+        return;
+    }
+
+    if (me && me.id !== userCh.id) {
+        await interaction.reply({ content: `Ya estoy conectado en **${me.name}**.`, flags: MessageFlags.Ephemeral });
+        return;
+    }
+
+    if (!userCh.joinable) {
+        await interaction.reply({ content: "No tengo permisos para unirme o hablar en ese canal de voz.", flags: MessageFlags.Ephemeral });
+        return;
+    }
+
+    try {
+        const connection = joinVoiceChannel({
+            channelId: userCh.id,
+            guildId: guild.id,
+            adapterCreator: guild.voiceAdapterCreator,
+            selfDeaf: true,
+        });
+
+        await entersState(connection, VoiceConnectionStatus.Ready, 10_000);
+        await interaction.reply({ content: `Conectado a **${userCh.name}**.`, flags: MessageFlags.Ephemeral });
+
+    } catch (err) {
+        error(`Fallo la conexión al canal de voz! ERROR: ${err}`);
+        getVoiceConnection(guild.id)?.destroy();
+        await interaction.reply({ content: "Algo falló al intentar conectarme al canal.", flags: MessageFlags.Ephemeral });
+    }
 }
 
 /* ================================================================== Nada ================================================================== */
