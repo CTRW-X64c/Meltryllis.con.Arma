@@ -905,6 +905,8 @@ async function tstoCh(interaction: ChatInputCommandInteraction) {
             selfDeaf: true,
         });
 
+        connection.on('error', (e) => { error(`Error en la conexión de voz: ${e}`); });
+
         await entersState(connection, VoiceConnectionStatus.Ready, 10_000);
         await interaction.reply({ content: `Conectado a **${userCh.name}**.`, flags: MessageFlags.Ephemeral });
 

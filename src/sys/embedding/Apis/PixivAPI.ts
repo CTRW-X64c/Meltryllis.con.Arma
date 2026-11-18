@@ -19,13 +19,19 @@ export class apiPixivCustom implements ApiHandler {
     }
 
     async process(pMsg: pMSGin): Promise<pResult> {
+        const vlink = (tLink: string) => {
+            const A = tLink.match(/pixiv\.net\/(?:en\/)?artworks\/(\d+)/i);
+            const B = tLink.match(/(?:illust_id=|novel_id=|artworks\/|novel\/show\.php\?id=)(\d+)/);
+            return A ? A[1] : (B ? B[1] : null);
+        };
+
+        const match = vlink(pMsg.url)
+        if (!match) return { ok: false };
+
         const ch: GuildTextBasedChannel | null = (pMsg.message && !pMsg.message.channel.isDMBased()) ? pMsg.message.channel : null;
         if (ch) await ch.sendTyping();
 
-        const match = pMsg.url.match(/pixiv\.net\/(?:en\/)?artworks\/(\d+)/i);
-        if (!match) return { ok: false };
-
-        const illustId = match[1];
+        const illustId = match;
         const pixivData = await PixivAPI.getIllustData(illustId);
         if (!pixivData || pixivData.buffers.length === 0) return { ok: false };
         if (pixivData.fPic === 2) return { ok: false };
