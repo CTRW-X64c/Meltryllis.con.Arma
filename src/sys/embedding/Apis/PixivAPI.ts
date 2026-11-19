@@ -3,6 +3,8 @@ import { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, Separa
 import { ApiHandler, pMSGin, pResult } from "../embedingSwitch"
 import { debug, error } from "../../logging";
 import emojis from '../../../../adds/otros/emojis.json'
+import axios from "axios";
+import { Proxy } from "../../zGears/newAux";
 
 // ================================= APi: Pixiv Meltrys ================================= //
 export class apiPixivCustom implements ApiHandler {
@@ -33,7 +35,7 @@ export class apiPixivCustom implements ApiHandler {
 
         const illustId = match;
         const pixivData = await PixivAPI.getIllustData(illustId);
-        if (!pixivData || pixivData.buffers.length === 0) return { ok: false };
+        if (!pixivData || pixivData.arch.length === 0) return { ok: false };
         if (pixivData.fPic === 2) return { ok: false };
 
         if (ch) {
@@ -49,7 +51,6 @@ export class apiPixivCustom implements ApiHandler {
         }
 
         try {
-            const files: AttachmentBuilder[] = [];
             const gallegry = new MediaGalleryBuilder();
             const components: any[] = []
             const spoiler = pMsg.isSpoiler === true;
@@ -57,7 +58,7 @@ export class apiPixivCustom implements ApiHandler {
             let desc = `> ${emojis.int.user} [${pixivData.author}](${pixivData.url})`;
             if (pixivData.stats) desc += `\n> ${emojis.int.like} **${pixivData.stats.likes}** ${emojis.pipe} ${emojis.int.see} **${pixivData.stats.view}** ${emojis.pipe} ${emojis.int.comento} **${pixivData.stats.comments}** ${emojis.pipe} ${emojis.int.bookmarks} **${pixivData.stats.guardados}**`;
             if (pixivData.sizePag > 10) desc += `\n> ${emojis.msc.gallery} **Mostrando 10 de ${pixivData.sizePag} imagenes!**`
-            else desc += `\n> ${emojis.msc.gallery} **Galeria de ${pixivData.sizePag === 1 ? 'una imagen!' : `${pixivData.buffers.length} imagenes`}**`;
+            else desc += `\n> ${emojis.msc.gallery} **Galeria de ${pixivData.sizePag === 1 ? 'una imagen!' : `${pixivData.arch.length} imagenes`}**`;
             if (pixivData.isIA) desc += `\n> ${emojis.msc.bot} **Esta galeria esta marcada como generada por IA**`;
 
             let midleTxt: string | undefined = undefined;
@@ -65,12 +66,7 @@ export class apiPixivCustom implements ApiHandler {
             if (pixivData.descripcion) midleTxt += "\n\n" + pixivData.descripcion;
             if (pixivData.tags) midleTxt += "\n\n" + pixivData.tags;
 
-            pixivData.buffers.forEach((buffer, index) => {
-                const fileName = `PXimg_${illustId}_${index}.png`;
-                files.push(new AttachmentBuilder(buffer, { name: fileName }));
-            })
-
-            for (const fol of files) { gallegry.addItems(new MediaGalleryItemBuilder().setURL(`attachment://${fol.name}`)); }
+            pixivData.arch.forEach((file) => { gallegry.addItems(new MediaGalleryItemBuilder().setURL(`attachment://${file.name}`)); })
 
             const container = new ContainerBuilder();
             const parte = new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
@@ -80,7 +76,7 @@ export class apiPixivCustom implements ApiHandler {
             container.addSeparatorComponents(parte).addTextDisplayComponents(new TextDisplayBuilder().setContent(`${emojis.logos.pixiv} Pixiv • by Meltryllis Api`))
 
             components.push(container);
-            return { ok: true, pack: [{ [pixivData.author]: { components: components, files: files, isV2: true } }] };
+            return { ok: true, pack: [{ [pixivData.author]: { components: components, files: pixivData.arch, isV2: true } }] };
 
         } catch (e) {
             error(`[apiPixivCustom] Error al enviar embeds: ${e}`);
@@ -94,7 +90,7 @@ interface PixivPostData {
     title: string;
     author: string;
     url: string;
-    buffers: Buffer[];
+    arch: AttachmentBuilder[];
     sizePag: number;
     isNSFW: boolean;
     fPic: number;
@@ -153,7 +149,7 @@ export class PixivAPI {
             }
 
             const isNsfwContent = infoData.body.xRestrict > 0;
-            const typePic = infoData.body.illustType
+            const listTag = infoData.body.tags?.tags.map(t => t.tag) || [];
             const pagesRes = await fetch(`https://www.pixiv.net/ajax/illust/${illustId}/pages`, { headers: this.headers });
             const pagesData = await pagesRes.json() as PixivPagesResponse;
             if (pagesData.error || !pagesData.body || pagesData.body.length === 0) {
@@ -161,34 +157,40 @@ export class PixivAPI {
                 return null;
             }
 
+            const downPixi = async (urlDown: string) => {
+                const ctrlAbort = new AbortController(), ctrlTime = setTimeout(() => ctrlAbort.abort(), 4_000);
+                try {
+                    const rawPic = await axios.get<ArrayBuffer>(urlDown, { headers: this.headers, httpAgent: Proxy, httpsAgent: Proxy, signal: ctrlAbort.signal, responseType: 'arraybuffer' });
+                    return Buffer.from(rawPic.data);
+                } catch { return null }
+                finally { clearTimeout(ctrlTime); }
+            };
+
             const maxImages = Math.min(pagesData.body.length, maxPics);
-            const fetchPromises = [];
+            const mDowns = pagesData.body.slice(0, maxImages).map(async (pic, i) => {
+                const urlPic = pic.urls.regular || pic.urls.original;
+                const dowPic = await downPixi(urlPic);
+                if (!dowPic) return null;
 
-            for (let i = 0; i < maxImages; i++) {
-                const exactUrl = pagesData.body[i].urls.regular || pagesData.body[i].urls.original;
-                fetchPromises.push(
-                    fetch(exactUrl, { headers: this.headers })
-                        .then(res => res.arrayBuffer())
-                        .then(a => Buffer.from(a))
-                );
-            }
+                const ext = urlPic.split('.').pop() || 'jpg';
+                return new AttachmentBuilder(dowPic, { name: `${illustId}_P${i}.${ext}` });
+            });
 
-            const imageBuffers = await Promise.all(fetchPromises);
-            const listTag: string[] = infoData.body.tags?.tags.map(t => t.tag) || [];
-            const tageos = listTag.length > 0 ? this.buildTageo(listTag) : undefined;
+            const results = await Promise.all(mDowns);
+            if (results.includes(null)) return null;
 
             return {
                 title: infoData.body.title || 'Pixiv Art',
                 author: infoData.body.userName || 'Autor Desconocido',
                 url: `https://www.pixiv.net/en/artworks/${illustId}`,
-                buffers: imageBuffers,
+                arch: results as AttachmentBuilder[],
                 sizePag: pagesData.body.length,
                 isNSFW: isNsfwContent,
-                fPic: typePic,
+                fPic: infoData.body.illustType,
                 isIA: infoData.body.aiType === 2,
                 stats: { view: this.numShort(infoData.body.viewCount), comments: this.numShort(infoData.body.commentCount), likes: this.numShort(infoData.body.likeCount), guardados: this.numShort(infoData.body.bookmarkCount) },
                 descripcion: infoData.body.description ? this.clenDesc(infoData.body.description) : undefined,
-                tags: tageos ? tageos.join(" ") : undefined,
+                tags: listTag.length > 0 ? this.buildTageo(listTag) : undefined,
             };
 
         } catch (e) {
@@ -205,12 +207,10 @@ export class PixivAPI {
         return total.toString();
     }
 
-    private static buildTageo(list: string[]): string[] {
-        const stgTags = [];
-        for (const t of list) {
-            stgTags.push(`[#${t}](https://www.pixiv.net/tags/${t})`);
-        }
-        return stgTags;
+    private static buildTageo(list: string[]) {
+        const stgTags: string[] = [];
+        list.forEach((tag) => stgTags.push(`[#${tag}](https://www.pixiv.net/tags/${tag})`));
+        return stgTags.join(" ");
     }
 
     private static clenDesc(texto: string) {
