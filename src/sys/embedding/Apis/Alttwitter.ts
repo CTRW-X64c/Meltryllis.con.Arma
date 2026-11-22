@@ -45,7 +45,7 @@ export class xTwitterCustom implements ApiHandler {
         try {
             const files: AttachmentBuilder[] = [], components: any[] = [];
             // Formato plano
-            const TopTxt = `### ${emojis.int.user} ${xData.userName.length > 20 ? xData.userName.slice(0, 20) + `...` : xData.userName} \n[@${xData.showName}](https://x.com/${xData.showName}) \n${xData.stats}`
+            const TopTxt = `### ${emojis.int.user} ${xData.userName.length > 20 ? xData.userName.slice(0, 20) + `...` : xData.userName} \n[@${xData.showName}](https://x.com/${xData.showName}) ${xData.datePost ? ` **|** <t:${Math.floor(xData.datePost.getTime() / 1000)}:R>` : ""} \n${xData.stats}`
             const BottomTxt = `${emojis.logos.twitter} ***X|Twitter • by Meltryllis Api *** `;
 
             let tweDes = "", tweTl = "";
@@ -131,9 +131,10 @@ export class xTwitterCustom implements ApiHandler {
             // txtQue
             if (wQuote) {
                 let outTxtQuote: string | undefined = undefined;
+                const qDate = xData.tQuote.datePost ? ` **|** <t:${Math.floor(xData.tQuote.datePost.getTime() / 1000)}:R>` : "";
                 if (xData.tQuote && (xData.tQuote.author || xData.tQuote.url || xData.tQuote.txt)) {
                     const quoUser = xData.tQuote.name ? (xData.tQuote.name.length > 28 ? xData.tQuote.name.slice(0, 25) + `...` : xData.tQuote.name) : "Usuario desconocido!!";
-                    const quoUrl = (xData.tQuote.url && xData.tQuote.author) ? `\n[@${xData.tQuote.author}](https://x.com/${xData.tQuote.author})` : `URL no encontrada!`
+                    const quoUrl = ((xData.tQuote.url && xData.tQuote.author) ? `\n[@${xData.tQuote.author}](https://x.com/${xData.tQuote.author})` : `\nURL no encontrada!`) + qDate
                     const citTxt = xData.tQuote?.txt ?? "...";
                     outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} \n ${xData.tQuote.stats}`} \n\n ${(outText && outText.length > 2000) ? citTxt.slice(0, 1000) + "..." : citTxt}`;
                 }
@@ -166,11 +167,11 @@ interface mediosDta { dtaMedia: { url: string; file?: AttachmentBuilder }[], ove
 interface twitterData {
     urlPost: string, showName: string, userName: string, avatarPic: string, stats: string,
     hasMedias: boolean, tweetDesc?: string, tweetTl?: { oTxT: string, oLng: string },
-    kchMedia: mediosDta,
+    kchMedia: mediosDta, datePost: Date | undefined,
     tQuote: {
         txt?: string, author?: string, url?: string, name?: string, avtrPic: string,
         kchMedia: mediosDta,
-        stats: string
+        stats: string, datePost: Date | undefined
     }
 };
 
@@ -191,6 +192,7 @@ interface ApiFxResponse {
         reposts?: number;
         views?: number;
         bookmarks?: number;
+        created_at: Date;
         media?: {
             all?: allMedia[]
             mosaic?: {
@@ -223,6 +225,7 @@ interface ApiFxResponse {
             reposts?: number;
             views?: number;
             bookmarks?: number;
+            created_at: Date;
             media?: {
                 all?: allMedia[];
                 mosaic?: {
@@ -288,6 +291,7 @@ class xTwitter {
                 avatarPic: Data.status?.author?.avatar_url || 'https://pbs.twimg.com/profile_images/1955359038532653056/OSHY3ewP_200x200.jpg',
                 hasMedias: hasMedia,
                 kchMedia: gets,
+                datePost: Data.status?.created_at ? new Date(Data.status.created_at) : undefined,
                 //quoteData
                 tQuote: {
                     txt: tlLang ? ((Data.status?.quote?.translation?.text && Data.status?.quote?.translation?.text.length > 0) ? (`📄 Traducido al ${this.wereLang(tlLang)}: \n\n ${Data.status?.quote?.translation?.text}`) : Data.status?.quote?.text) : Data.status?.quote?.text,
@@ -297,6 +301,7 @@ class xTwitter {
                     kchMedia: getsQuo,
                     avtrPic: Data.status?.quote?.author?.avatar_url || 'https://pbs.twimg.com/profile_images/1955359038532653056/OSHY3ewP_200x200.jpg',
                     stats: this.numShort({ likes: Data.status?.quote?.likes, reTwi: Data.status?.quote?.reposts, resp: Data.status?.quote?.replies, views: Data.status?.quote?.views, book: Data.status?.quote?.bookmarks }),
+                    datePost: Data.status?.quote?.created_at ? new Date(Data.status?.quote?.created_at) : undefined,
                 },
             };
 

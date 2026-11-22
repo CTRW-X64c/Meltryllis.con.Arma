@@ -1,11 +1,11 @@
 import { Client, GuildTextBasedChannel, MessageFlags, } from "discord.js"
 import { deleteFollowTweet, getAllFollowTweet, updateFollowTweet } from "../sys/DB-Engine/links/followTweet"
 import { debug, error } from "../sys/logging";
-import urlStatusManager from "../sys/embedding/domainChecker";
 import { getGuildReplacementConfig } from "../sys/DB-Engine/links/Embed";
 import { bskyEngine } from "./blusky";
-import { xTwitterCustom } from "../sys/embedding/Apis/Alttwitter";
 import { stillOn } from "../sys/zGears/auxiliares";
+import { urlProcess } from "../sys/embedding/embedingSwitch";
+import localEmb from "../sys/embedding";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 export async function initFolloX(C: Client): Promise<void> {
@@ -20,7 +20,6 @@ export async function tweEngine(cli: Client): Promise<void> {
         if (!dta) return;
         // Kche
         const kacheCh: Record<string, GuildTextBasedChannel | null> = {};
-        const kacheDom: Record<string, string | null> = {};
         // BDelepa
         const depurBD = async (guildy: string, idBDpos: number, idDelKach: string) => {
             kacheCh[idDelKach] = null;
@@ -34,7 +33,7 @@ export async function tweEngine(cli: Client): Promise<void> {
             const { id, guild_id, canal, xUser, lastPost, lang, onlyMedia } = X;
             const idKch = `${guild_id}-${canal}`;
 
-            let chToSend: GuildTextBasedChannel | null = null, dominio: string | null;
+            let chToSend: GuildTextBasedChannel | null = null;
             if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
             else {
                 const chekSrvCh = await stillOn({ cli, chkGuiId: guild_id, chkChID: canal });
@@ -50,96 +49,85 @@ export async function tweEngine(cli: Client): Promise<void> {
 
             if (!chToSend) continue;
 
-            if (guild_id in kacheDom) { dominio = kacheDom[guild_id]; }
-            else {
-                const gldCnfDom = await getGuildReplacementConfig(guild_id);
-                const hasCustom = gldCnfDom.get("Twitter | X")?.custom_url ?? null;
-                const localDomain = urlStatusManager.getActiveUrl("twitter") ?? null;
-                const outDom = hasCustom ? hasCustom : localDomain;
-                kacheDom[guild_id] = outDom; dominio = outDom;
-            }
-
-            await wait(100);
             const newPost = await getting({ gremio: guild_id, userX: xUser, typeUserX: onlyMedia, lPost: lastPost });
-            msgSend({ Api: newPost, channel: chToSend, guild: guild_id, xUser: xUser, domain: dominio, tl: lang }).catch(e => error(e, "BG.TwitterFollow"));
+            if (!newPost) { continue }
+
+            msgSend({ ch: chToSend, guild: guild_id, tl: lang, xUser, lisTweets: newPost.lisTweets, lastPosID: newPost.lastPosID }).catch(() => null)
+            await wait(150)
         }
     } catch (e) { error(`Fallo el checkTwitterFollow ${e}`, "BG.TwitterFollow") }
     await bskyEngine(cli)
 }
 
 // === msgSender === //
-interface msgSendIn { Api: { lisTweets: string[], lastPosID: string } | null, channel: GuildTextBasedChannel, guild: string, xUser: string, domain: string | null, tl: string | null }
-async function msgSend(out: msgSendIn): Promise<void> {
-    try {
-        if (!out.Api || out.Api.lisTweets.length === 0) return;
-        const { Api, channel, guild, xUser, domain, tl } = out
-        const { lisTweets, lastPosID } = Api;
+interface msgSendIn { ch: GuildTextBasedChannel, guild: string, tl: string | null, xUser: string, lisTweets: string[]; lastPosID: string; }
+async function msgSend(dta: msgSendIn) {
+    const gConf = await getGuildReplacementConfig(dta.guild)
+    const remp = localEmb.getParam(gConf);
 
-        for (let i = lisTweets.length - 1; i >= 0; i--) {
-            let outLink = lisTweets[i];
-            if (domain) outLink = outLink.replace(/:?(?:twitter\.com|x\.com)/g, domain);
-            if (tl) outLink = (outLink + `/${tl}`);
+    for (const twt of dta.lisTweets.reverse()) {
+        const iswTL = dta.tl ? `${twt}/${dta.tl}` : twt;
+        const proccess = await urlProcess({ oURL: iswTL, domain: "x.com", isCallInt: true, gConf, remp, guild: dta.guild })
+        if (proccess.ok) {
+            try {
+                if (proccess.fix) {
+                    const msgEmb = await dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser}` }).catch(() => null);
+                    await wait(3_000);
 
-            const msgEmb = await channel.send({ content: `> ## Nuevo [tweet](${outLink}) de @${xUser}` }).catch(() => null);
-            await wait(3_000);
+                    if (msgEmb && msgEmb.embeds.length === 0) {
+                        let freshMsg = dta.ch.messages.cache.get(msgEmb.id) ?? await dta.ch.messages.fetch(msgEmb.id).catch(() => null);
+                        if (!freshMsg) continue;
+                        if (freshMsg.embeds.length > 0) continue;
 
-            if (msgEmb && msgEmb.embeds.length === 0) {
-                let freshMsg = await channel.messages.fetch(msgEmb.id).catch(() => null);
-                if (!freshMsg) continue;
-                if (freshMsg.embeds.length > 0) continue;
+                        let embOk = false;
+                        for (let att = 1; att <= 2; att++) {
+                            await freshMsg.edit({ content: "⏳" }).catch(() => null);
+                            await wait(2_000 * att);
 
-                let embOk = false;
-                for (let att = 1; att <= 2; att++) {
-                    await freshMsg.edit({ content: "⏳" }).catch(() => { });
-                    await wait(2_000 * att);
+                            await freshMsg.edit({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser}` }).catch(() => null);
+                            await wait(3_000 * att);
 
-                    await freshMsg.edit({ content: `> ## Nuevo [tweet](${outLink}) de @${xUser}` }).catch(() => { });
-                    await wait(3_000 * att);
+                            freshMsg = await freshMsg.channel.messages.fetch(freshMsg.id).catch(() => null);
 
-                    freshMsg = await freshMsg.channel.messages.fetch(freshMsg.id).catch(() => null);
+                            if (!freshMsg) break;
+                            if (freshMsg.embeds.length > 0) { embOk = true; break }
+                        }
 
-                    if (!freshMsg) break;
-                    if (freshMsg.embeds.length > 0) { embOk = true; break }
-                }
-
-                if (freshMsg && !embOk) {
-                    const x = new xTwitterCustom();
-                    const useUrl = lisTweets[i];
-                    const tryMeltrys = await x.process({ url: (tl ? `${useUrl}/${tl}` : useUrl), intCall: true });
-                    try {
-                        if (!tryMeltrys.ok || !tryMeltrys.pack) throw new Error("Fallo en respuesta de xTwitterCustom");
-                        const packData = Object.values(tryMeltrys.pack[0])[0];
-                        if (!packData.components || packData.components.length === 0) throw new Error("No data Pack xTwitterCustom");
-                        await freshMsg.delete().catch(() => { });
-                        if (packData) {
-                            const aMsg = await channel.send({ files: packData.files, components: packData.components, flags: MessageFlags.IsComponentsV2 })
-                            if (!aMsg) throw new Error("Fallo en respuesta de xTwitterCustom");
-                        };
-                    } catch (e) {
-                        debug(`Fallo al usar MeltrysApi ${e}`, "BG.TwitterFollow")
-                        await freshMsg.delete().catch(() => { });
-                        await channel.send({ content: `> ## Nuevo [tweet](${useUrl}) de @${xUser} \n> ***No genero embed, devuelto link original***` }).catch(() => { });
+                        if (freshMsg && !embOk) {
+                            await freshMsg.edit({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` }).catch(() => null);
+                        }
                     }
+                } else if (proccess.pack) {
+                    const slog = Object.values(proccess.pack[0])[0];
+                    const sMSg = dta.ch.send({ components: slog.components, files: slog.files, flags: MessageFlags.IsComponentsV2 })
+                    if (!sMSg) dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` })
                 }
-            }
-        }
+            } catch { dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` }) }
+        } else { dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` }) }
+        await wait(100);
+    }
 
-        await updateFollowTweet(guild, channel.id, xUser, lastPosID);
-        debug(`Se enviaron ${lisTweets.length} tweets del gremio: ${guild} para @${xUser}`, "BG.TwitterFollow")
-
-    } catch (e) { error(`Error en el envio del mensaje del gremio: ${out.guild}`, "BG.TwitterFollow") }
+    await updateFollowTweet(dta.guild, dta.ch.id, dta.xUser, dta.lastPosID);
 }
 
 // === apiSolver === //
 interface todoInt { gremio: string, userX: string, typeUserX: boolean, lPost: string | null }
 async function getting(dta: todoInt): Promise<{ lisTweets: string[]; lastPosID: string; } | null> {
     try {
-        let typePostGet = dta.typeUserX ? "media" : "statuses";
-        const response = await fetch(`https://api.fxtwitter.com/2/profile/${dta.userX}/${typePostGet}?count=15`, { method: 'GET' });
-        if (!response.ok) return null;
+        const typePostGet = dta.typeUserX ? "media" : "statuses";
+        let resFetch: Response | null = null, att = 0
+        while (!resFetch) {
+            if (att >= 5) { debug(`Fallo el fetch a ${dta.userX}`, "BG.TwitterFollow"); return null; }
+            const response = await fetch(`https://api.fxtwitter.com/2/profile/${dta.userX}/${typePostGet}?count=15`, { method: 'GET' }).catch(() => null);
+            if (response && response.ok) resFetch = response;
+            await wait(50)
+            att++
+        }
+
+        if (!resFetch || !resFetch.ok) { return null; }
 
         interface tweetData { code?: number, results?: { id?: string, url?: string }[] };
-        const data = await response.json() as tweetData;
+        const data = await resFetch.json() as tweetData;
         if (!data || data.code !== 200 || !data.results || data.results.length === 0) {
             error(`Error en el fetch a @${dta.userX} del gremio: ${dta.gremio}`, "BG.TwitterFollow");
             return null;

@@ -208,7 +208,7 @@ export async function mngrTables(pool: Pool) {
   //Tabla TimmerServices
   await pool.query(`
     CREATE TABLE IF NOT EXISTS timmersServices (
-      id INT AUTO_INCREMENT,
+      id INT AUTO_INCREMENT PRIMARY KEY,
       service VARCHAR(255) NOT NULL,
       timmer INT NOT NULL,
       UNIQUE KEY unique_timmerService (service)

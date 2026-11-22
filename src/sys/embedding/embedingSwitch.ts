@@ -32,7 +32,7 @@ const apiHandlers: ApiHandler[] = [
 ];
 
 // =========== Procesador principal =========== //
-interface urlData { oURL: string, domain: string, guild: string, gConf: Map<string, any>, remp: Record<string, any>, msg?: Message, isSpoiler?: boolean }
+interface urlData { oURL: string, domain: string, guild: string, gConf: Map<string, any>, remp: Record<string, any>, msg?: Message, isSpoiler?: boolean, isCallInt?: boolean }
 export async function urlProcess(dta: urlData): Promise<pResult> {
     for (const apiHandler of apiHandlers) {
         if (!apiHandler.isAvailable()) continue;
@@ -42,7 +42,7 @@ export async function urlProcess(dta: urlData): Promise<pResult> {
         if (!shouldUse) continue;
 
         try {
-            const apiResult = await apiHandler.process({ url: dta.oURL, message: dta.msg, isSpoiler: dta.isSpoiler });
+            const apiResult = await apiHandler.process({ url: dta.oURL, message: dta.msg, isSpoiler: dta.isSpoiler, intCall: dta.isCallInt });
             if (apiResult.ok === true) return apiResult;
         } catch (err) {
             debug(`Error crítico en API ${apiHandler.name}: ${(err as Error).message}`, "Events.MessageCreate");

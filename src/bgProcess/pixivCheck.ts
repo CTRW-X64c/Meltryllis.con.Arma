@@ -3,8 +3,6 @@ import { deletePixi, getAllPixis, updatePixi } from "../sys/DB-Engine/links/Pixi
 import { debug, error } from "../sys/logging";
 import urlStatusManager from "../sys/embedding/domainChecker";
 import { getGuildReplacementConfig } from "../sys/DB-Engine/links/Embed";
-import axios, { AxiosResponse } from "axios";
-import { Proxy } from "../sys/zGears/newAux";
 import { stillOn } from "../sys/zGears/auxiliares";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -103,18 +101,16 @@ async function proccesData(dta: apichek) {
             'Referer': 'https://www.pixiv.net/',
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             'Cookie': galleta!
-        },
-        httpAgent: Proxy,
-        httpsAgent: Proxy,
+        }
     }
 
-    let data: AxiosResponse | null = null;
+    let data: Response | null = null;
     try {
-        data = await axios(url, options)
+        data = await fetch(url, options)
         if (!data || data.status !== 200) return;
     } catch (e: any) { error(`Fallo el fetch de Pixis ${e.message}`, "BG.PixivFollow"); return }
 
-    const dataJson = await data.data as datApi;
+    const dataJson = await data.json() as datApi;
     if (dataJson.error) return;
 
     const illusIds = Object.keys(dataJson.body.illusts || {});
