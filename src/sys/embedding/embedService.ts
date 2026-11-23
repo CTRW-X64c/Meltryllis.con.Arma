@@ -66,7 +66,7 @@ export default function startEmbedService(client: Client): void {
                     if (item.isSpoiler) messageContent = i18next.t("common:embedService.format_link_spoiler", { Site: domainSite, RemUrl: apiResult.fix });
                     iFix.push(messageContent);
                 }
-                if (apiResult.pack) iPack.push(...apiResult.pack);
+                if (apiResult.pack) iPack.push(apiResult.pack);
             }
         }
 
@@ -77,9 +77,8 @@ export default function startEmbedService(client: Client): void {
 
 // ================================= sPost ================================= //
 async function sPost(msg: Message, dta: contPack[], autorId: string) {
-    const data = dta.map(r => Object.values(r)[0]);
     let isFirst = true;
-    for (const post of data) {
+    for (const post of dta) {
         try {
             const flags = post.isV2 ? MessageFlags.IsComponentsV2 : undefined;
             if (isFirst) {

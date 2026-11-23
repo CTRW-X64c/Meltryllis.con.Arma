@@ -6,11 +6,11 @@ import { fakeApiFB } from "./Apis/fbFakeApi"
 import { xTwitterCustom } from "./Apis/Alttwitter"
 import { redditMeltrys } from "./Apis/reddita"
 
-export interface contPack { [key: string]: { content?: string, embeds?: EmbedBuilder[], files?: AttachmentBuilder[], components?: ContainerBuilder[], isV2?: boolean } }
+export interface contPack { content?: string, embeds?: EmbedBuilder[], files?: AttachmentBuilder[], components?: ContainerBuilder[], isV2?: boolean }
 export interface pResult {
     ok: boolean;
     fix?: string;
-    pack?: contPack[]
+    pack?: contPack
 }
 
 export interface pMSGin { url: string, message?: Message, isSpoiler?: boolean, intCall?: boolean }

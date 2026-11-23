@@ -98,8 +98,7 @@ async function msgSend(dta: msgSendIn) {
                         }
                     }
                 } else if (proccess.pack) {
-                    const slog = Object.values(proccess.pack[0])[0];
-                    const sMSg = dta.ch.send({ components: slog.components, files: slog.files, flags: MessageFlags.IsComponentsV2 })
+                    const sMSg = dta.ch.send({ components: proccess.pack.components, files: proccess.pack.files, flags: MessageFlags.IsComponentsV2 })
                     if (!sMSg) dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` })
                 }
             } catch { dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` }) }

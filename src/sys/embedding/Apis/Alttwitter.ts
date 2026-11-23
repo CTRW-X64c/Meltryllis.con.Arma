@@ -152,7 +152,7 @@ export class xTwitterCustom implements ApiHandler {
 
             components.push(container);
             // === filesitos === //            // out
-            return { ok: true, pack: [{ [xId]: { files: files, components: components, isV2: true } }] };
+            return { ok: true, pack: { files: files, components: components, isV2: true } }
 
         } catch (e) {
             error(`[xTwitterCustom] Error al enviar:`);

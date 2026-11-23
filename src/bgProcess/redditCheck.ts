@@ -164,10 +164,9 @@ async function publisher(msg: string, ch: GuildTextBasedChannel, link: string, i
             const localAPI = new redditMeltrys()
             const porcessApi = await localAPI.process({ url: URL, isSpoiler: nsfw, intCall: true })
             if (porcessApi.ok && porcessApi.pack) {
-                const packData = Object.values(porcessApi.pack[0])[0];
-                if (!packData.components || packData.components.length === 0) throw new Error("No data Pack RedditCustom");
+                if (!porcessApi.pack.components || porcessApi.pack.components.length === 0) throw new Error("No data Pack RedditCustom");
                 else {
-                    const aMsg = await ch.send({ components: packData.components, flags: MessageFlags.IsComponentsV2 });
+                    const aMsg = await ch.send({ components: porcessApi.pack.components, flags: MessageFlags.IsComponentsV2 });
                     if (aMsg) return
                     else throw new Error("Falla post pack RedditCustom");
                 }

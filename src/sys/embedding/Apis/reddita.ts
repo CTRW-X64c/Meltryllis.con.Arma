@@ -79,7 +79,7 @@ export class redditMeltrys implements ApiHandler {
 
         itemPack.push(box);
 
-        return { ok: true, pack: [{ [dta.exitPostId]: { components: itemPack, isV2: true } }] }
+        return { ok: true, pack: { components: itemPack, isV2: true } }
     }
 }
 

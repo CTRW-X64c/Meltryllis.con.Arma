@@ -76,7 +76,7 @@ export class apiPixivCustom implements ApiHandler {
             container.addSeparatorComponents(parte).addTextDisplayComponents(new TextDisplayBuilder().setContent(`${emojis.logos.pixiv} Pixiv • by Meltryllis Api`))
 
             components.push(container);
-            return { ok: true, pack: [{ [pixivData.author]: { components: components, files: pixivData.arch, isV2: true } }] };
+            return { ok: true, pack: { components: components, files: pixivData.arch, isV2: true } };
 
         } catch (e) {
             error(`[apiPixivCustom] Error al enviar embeds: ${e}`);
