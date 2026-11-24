@@ -1,6 +1,6 @@
 // src/sys/embedding/Apis/PixivAPI.ts
 import { AttachmentBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ThumbnailBuilder, SectionBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
-import { ApiHandler, pMSGin, pResult } from "../embedingSwitch"
+import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import { debug, error } from "../../logging";
 import { translate } from '@vitalets/google-translate-api';
 import ffmpeg from 'fluent-ffmpeg';
@@ -24,7 +24,7 @@ export class xTwitterCustom implements ApiHandler {
         return true;
     }
 
-    public async process(pMsg: pMSGin): Promise<pResult> {
+    public async process(pMsg: inParam): Promise<outResult> {
         const match = pMsg.url.match(/(?:twitter\.com|x\.com)\/\w+\/status\/(\d+)/i);
         if (!match) return { ok: false };
         const xId = match[1];

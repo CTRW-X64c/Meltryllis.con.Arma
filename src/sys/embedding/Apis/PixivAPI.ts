@@ -1,6 +1,6 @@
 // src/sys/embedding/Apis/PixivAPI.ts
 import { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, ContainerBuilder, SeparatorSpacingSize, TextDisplayBuilder, GuildTextBasedChannel } from "discord.js";
-import { ApiHandler, pMSGin, pResult } from "../embedingSwitch"
+import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import { debug, error } from "../../logging";
 import emojis from '../../../../adds/otros/emojis.json'
 import axios from "axios";
@@ -20,7 +20,7 @@ export class apiPixivCustom implements ApiHandler {
         return true;
     }
 
-    async process(pMsg: pMSGin): Promise<pResult> {
+    async process(pMsg: inParam): Promise<outResult> {
         const vlink = (tLink: string) => {
             const A = tLink.match(/pixiv\.net\/(?:en\/)?artworks\/(\d+)/i);
             const B = tLink.match(/(?:illust_id=|novel_id=|artworks\/|novel\/show\.php\?id=)(\d+)/);

@@ -1,6 +1,6 @@
 // src/sys/embedding/Apis/reddita.ts
 import { ButtonBuilder, ButtonStyle, ContainerBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder } from "discord.js";
-import { ApiHandler, pMSGin, pResult } from "../embedingSwitch";
+import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import { RedditPost } from "../../zGears/RedditApi";
 import { error } from "../../logging";
 import { redditApi, reddSouceApi } from "../../zGears/RedditApi";
@@ -20,7 +20,7 @@ export class redditMeltrys implements ApiHandler {
         return true;
     }
 
-    public async process(pMsg: pMSGin): Promise<pResult> {
+    public async process(pMsg: inParam): Promise<outResult> {
         const ch: GuildTextBasedChannel | null = (pMsg.message && !pMsg.message.channel.isDMBased()) ? pMsg.message.channel : null;
         if (ch) await ch.sendTyping();
 

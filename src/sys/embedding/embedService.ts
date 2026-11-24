@@ -5,7 +5,7 @@ import { getConfigMap } from "../DB-Engine/links/ReplyBots";
 import localEmb from "./index";
 import { debug, error } from "../logging";
 import i18next from "i18next";
-import { contPack, urlProcess } from "./embedingSwitch";
+import { itemsPack, urlProcess } from "./embedingSwitch";
 import { noEveryone, noEveryKche } from "../../bgProcess/noEvery"
 
 function isEveryone(msg: Message): boolean {
@@ -50,7 +50,7 @@ export default function startEmbedService(client: Client): void {
         const gConfigs = await getGuildReplacementConfig(gld.id)
         const rmpLocal = localEmb.getParam(gConfigs);
 
-        const iFix: string[] = [], iPack: contPack[] = [];
+        const iFix: string[] = [], iPack: itemsPack[] = [];
         for (const item of extractedUrls) {
             let domainSite: string | null = null;
             const originalUrl = item.url;
@@ -76,7 +76,7 @@ export default function startEmbedService(client: Client): void {
 };
 
 // ================================= sPost ================================= //
-async function sPost(msg: Message, dta: contPack[], autorId: string) {
+async function sPost(msg: Message, dta: itemsPack[], autorId: string) {
     let isFirst = true;
     for (const post of dta) {
         try {

@@ -67,7 +67,7 @@ async function msgSend(dta: msgSendIn) {
 
     for (const twt of dta.lisTweets.reverse()) {
         const iswTL = dta.tl ? `${twt}/${dta.tl}` : twt;
-        const proccess = await urlProcess({ oURL: iswTL, domain: "x.com", isCallInt: true, gConf, remp, guild: dta.guild })
+        const proccess = await urlProcess({ oURL: iswTL, domain: "x.com", intCall: true, gConf, remp, guild: dta.guild })
         if (proccess.ok) {
             try {
                 if (proccess.fix) {
