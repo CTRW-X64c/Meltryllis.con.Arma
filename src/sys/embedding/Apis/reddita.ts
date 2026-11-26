@@ -40,10 +40,13 @@ export class redditMeltrys implements ApiHandler {
         }
 
         const spoiler = pMsg.isSpoiler === true;
-        const itemPack: any[] = []
+        const itemPack: ContainerBuilder[] = []
 
         let text = `> ### ${dta.title}`, toptxt = "";
-        if (dta.desc) { text += ("\n\n" + dta.desc) }
+        if (dta.desc) {
+            const outtT = dta.desc.length > 2500 ? dta.desc.slice(0, 2500) : dta.desc;
+            text += ("\n\n" + outtT);
+        }
         // === //
         toptxt += dta.autor ? (`### Publicado por ${dta.autor} en ${dta.from}`) : (`### Publicado en ${dta.from}`);
         if (dta.score) toptxt += ("\n" + `**${dta.score}**`);

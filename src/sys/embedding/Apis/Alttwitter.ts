@@ -43,33 +43,10 @@ export class xTwitterCustom implements ApiHandler {
         if (!xData) return { ok: false };
         if (!xData.hasMedias && !xData.tweetDesc) return { ok: false };
         try {
-            const files: AttachmentBuilder[] = [], components: any[] = [];
+            const files: AttachmentBuilder[] = [], components: ContainerBuilder[] = [];
             // Formato plano
             const TopTxt = `### ${emojis.int.user} ${xData.userName.length > 20 ? xData.userName.slice(0, 20) + `...` : xData.userName} \n[@${xData.showName}](https://x.com/${xData.showName}) ${xData.datePost ? ` **|** <t:${Math.floor(xData.datePost.getTime() / 1000)}:R>` : ""} \n${xData.stats}`
             const BottomTxt = `${emojis.logos.twitter} ***X|Twitter • by Meltryllis Api *** `;
-
-            let tweDes = "", tweTl = "";
-            if (xData.tweetDesc) {
-                tweDes = xData.tweetDesc;
-                if (!xData.tweetTl && tweDes.length > 2000) tweDes = tweDes.slice(0, 2000) + "...";
-                if (xData.tweetTl && tweDes.length > 400) tweDes = tweDes.slice(0, 387) + "...";
-            }
-
-            if (xData.tweetTl && xData.tweetTl.oTxT) {
-                tweTl = xData.tweetTl.oTxT.length > 2000 ? xData.tweetTl.oTxT.slice(0, 2000) + "..." : xData.tweetTl.oTxT;
-            }
-
-            const textBlocks: string[] = [];
-            if (tweTl.length > 0 && xData.tweetTl) {
-                textBlocks.push(`### 📄 Traducido al ${xData.tweetTl.oLng}:\n${tweTl}`);
-            }
-
-            if (tweDes.length > 0) {
-                if (tweTl.length > 0) { textBlocks.push(`### 📃 Texto original:\n> ${tweDes}`); }
-                else { textBlocks.push(tweDes); }
-            }
-
-            const outText = textBlocks.length > 0 ? textBlocks.join("\n\n") : undefined;
 
             // originalMedia
             const gallegry = new MediaGalleryBuilder(), gallegryExt = new MediaGalleryBuilder();
@@ -125,7 +102,7 @@ export class xTwitterCustom implements ApiHandler {
             const container = new ContainerBuilder();
             if (pMsg.intCall) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ## Nuevo Post de @${xData.showName}`)).addSeparatorComponents(parte);
             container.addSectionComponents(topChunk);
-            if (outText) { container.addTextDisplayComponents(new TextDisplayBuilder().setContent(outText)) };
+            if (xData.tweetDesc) { container.addTextDisplayComponents(new TextDisplayBuilder().setContent(xData.tweetDesc)) };
             if (gallegry.items.length > 0) container.addMediaGalleryComponents(gallegry);
             if (gallegryExt.items.length > 0) container.addMediaGalleryComponents(gallegryExt);
             // txtQue
@@ -135,8 +112,8 @@ export class xTwitterCustom implements ApiHandler {
                 if (xData.tQuote && (xData.tQuote.author || xData.tQuote.url || xData.tQuote.txt)) {
                     const quoUser = xData.tQuote.name ? (xData.tQuote.name.length > 28 ? xData.tQuote.name.slice(0, 25) + `...` : xData.tQuote.name) : "Usuario desconocido!!";
                     const quoUrl = ((xData.tQuote.url && xData.tQuote.author) ? `\n[@${xData.tQuote.author}](https://x.com/${xData.tQuote.author})` : `\nURL no encontrada!`) + qDate
-                    const citTxt = xData.tQuote?.txt ?? "...";
-                    outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} \n ${xData.tQuote.stats}`} \n\n ${(outText && outText.length > 2000) ? citTxt.slice(0, 1000) + "..." : citTxt}`;
+                    const citTxt = xData.tQuote?.txt ?? "";
+                    outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} \n ${xData.tQuote.stats}`} \n\n ${citTxt}`;
                 }
                 if (outTxtQuote) {
                     const quoTop = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: xData.tQuote.avtrPic } })).addTextDisplayComponents(new TextDisplayBuilder().setContent(outTxtQuote));
@@ -166,7 +143,7 @@ interface mediosDta { dtaMedia: { url: string; file?: AttachmentBuilder }[], ove
 
 interface twitterData {
     urlPost: string, showName: string, userName: string, avatarPic: string, stats: string,
-    hasMedias: boolean, tweetDesc?: string, tweetTl?: { oTxT: string, oLng: string },
+    hasMedias: boolean, tweetDesc?: string,
     kchMedia: mediosDta, datePost: Date | undefined,
     tQuote: {
         txt?: string, author?: string, url?: string, name?: string, avtrPic: string,
@@ -252,53 +229,66 @@ class xTwitter {
             const call = await fetch(callURl, { headers: this.headers });
             const Data = await call.json() as ApiFxResponse;
             if (!Data || Data.code !== 200) return null;
-            let hasMedia = false;
 
             const postDta = Data.status?.media?.all?.map(v => v) || [];
             const quoDta = Data.status?.quote?.media?.all?.map(v => v) || [];
+            const hasMedia = (postDta.length + quoDta.length) > 0;
 
-            let txtOut: string | undefined = undefined, txtTlOut: string | undefined = undefined;
-            let TlData: { oTxT: string, oLng: string } | undefined = undefined;
-            if (Data.status && Data.status.text) {
-                txtOut = Data.status.text.length > 1050 ? Data.status.text.slice(0, 1050) : Data.status.text
-                if (tlLang) {
-                    const apiTLgoogle = await this.getTra({ txt: txtOut, lang: tlLang });
-                    if (apiTLgoogle) txtTlOut = apiTLgoogle
+            // TXT GENERACION
+            const orgPost = Data.status?.text;
+            let twtPost: string | undefined = undefined;
+            if (orgPost && orgPost.length > 0) { twtPost = orgPost.length > 3000 ? (orgPost.slice(0, 2997) + "...") : orgPost }
+
+            const qTxtPo = Data.status?.quote?.text
+            let quoPost: string | undefined = undefined;
+            if (qTxtPo && qTxtPo.length > 0) { quoPost = qTxtPo.length > 1500 ? (qTxtPo.slice(0, 1497) + "...") : qTxtPo }
+
+            if (tlLang) {
+                const whaTL = this.wereLang(tlLang)
+                if (orgPost) {
+                    const grokTL = Data.status?.translation?.text;
+                    if (grokTL) twtPost = `### 📃 Traducido al ${whaTL}: \n\n${grokTL.length > 3000 ? grokTL.slice(0, 2997) + "..." : grokTL}`;
                     else {
-                        const TlText = Data.status.translation?.text;
-                        if (TlText) txtTlOut = TlText;
+                        const googleTL = await this.getTra({ txt: orgPost, lang: tlLang });
+                        if (googleTL) twtPost = `### 📃 Traducido al ${whaTL} by Google: \n\n${googleTL.length > 3000 ? (googleTL.slice(0, 2997) + "...") : googleTL}`
+                        else twtPost = `### 📃 Fallo la traduccion: \n\n${orgPost.length > 3000 ? (orgPost.slice(0, 2997) + "...") : orgPost}`
                     }
-                    if (!txtTlOut) return null;
-                    else { TlData = { oTxT: txtTlOut, oLng: this.wereLang(tlLang) } }
                 }
+                const qPost = Data.status?.quote?.translation?.text
+                if (qPost) { quoPost = `### 📃 Traducido al ${whaTL}: \n\n${qPost.length > 1500 ? (qPost.slice(0, 1497) + "...") : qPost}` }
+                else if (qTxtPo) { quoPost = `### 📃 Fallo traduccion: \n\n${qTxtPo.length > 1500 ? (qTxtPo.slice(0, 1497) + "...") : qTxtPo}` }
             }
 
-            const posMosaic = Data.status?.media?.mosaic?.formats?.jpeg ?? Data.status?.media?.mosaic?.formats?.webp;
-            const gets = mosaic ? (posMosaic ? { dtaMedia: [{ url: posMosaic }], overFile: false } : await this.downMedias(postDta)) : await this.downMedias(postDta);
+            // Multimedia Get
+            const gets = async () => {
+                const posMosaic = Data.status?.media?.mosaic?.formats?.jpeg ?? Data.status?.media?.mosaic?.formats?.webp;
+                if (mosaic && posMosaic) return { dtaMedia: [{ url: posMosaic }], overFile: false };
+                return await this.downMedias(postDta);
+            };
 
-            const quoMosaic = Data.status?.quote?.media?.mosaic?.formats?.jpeg ?? Data.status?.quote?.media?.mosaic?.formats?.webp;
-            const getsQuo = mosaic ? (quoMosaic ? { dtaMedia: [{ url: quoMosaic }], overFile: false } : await this.downMedias(quoDta)) : await this.downMedias(quoDta);
-
-            if ((postDta.length + quoDta.length) > 0) hasMedia = true;
+            const getsQuo = async () => {
+                const quoMosaic = Data.status?.quote?.media?.mosaic?.formats?.jpeg ?? Data.status?.quote?.media?.mosaic?.formats?.webp;
+                if (mosaic && quoMosaic) return { dtaMedia: [{ url: quoMosaic }], overFile: false }
+                return await this.downMedias(quoDta);
+            };
 
             return {
                 urlPost: Data.status?.url || "https://x.com",
                 showName: Data.status?.author?.screen_name || "Usuario desconocido",
                 userName: Data.status?.author?.name || "Usuario desconocido",
                 stats: this.numShort({ likes: Data.status?.likes, reTwi: Data.status?.reposts, resp: Data.status?.replies, views: Data.status?.views, book: Data.status?.bookmarks }),
-                tweetDesc: txtOut,
-                tweetTl: TlData, //fixDes.Tl ? { oTxT: tlReq, oLng: fixDes.Tl.oLng } : undefined, //fixDes.Tl.oTxt
+                tweetDesc: twtPost,
                 avatarPic: Data.status?.author?.avatar_url || 'https://pbs.twimg.com/profile_images/1955359038532653056/OSHY3ewP_200x200.jpg',
                 hasMedias: hasMedia,
-                kchMedia: gets,
+                kchMedia: await gets(),
                 datePost: Data.status?.created_at ? new Date(Data.status.created_at) : undefined,
                 //quoteData
                 tQuote: {
-                    txt: tlLang ? ((Data.status?.quote?.translation?.text && Data.status?.quote?.translation?.text.length > 0) ? (`📄 Traducido al ${this.wereLang(tlLang)}: \n\n ${Data.status?.quote?.translation?.text}`) : Data.status?.quote?.text) : Data.status?.quote?.text,
+                    txt: quoPost,
                     author: Data.status?.quote?.author?.screen_name,
                     name: Data.status?.quote?.author?.name,
                     url: Data.status?.quote?.url,
-                    kchMedia: getsQuo,
+                    kchMedia: await getsQuo(),
                     avtrPic: Data.status?.quote?.author?.avatar_url || 'https://pbs.twimg.com/profile_images/1955359038532653056/OSHY3ewP_200x200.jpg',
                     stats: this.numShort({ likes: Data.status?.quote?.likes, reTwi: Data.status?.quote?.reposts, resp: Data.status?.quote?.replies, views: Data.status?.quote?.views, book: Data.status?.quote?.bookmarks }),
                     datePost: Data.status?.quote?.created_at ? new Date(Data.status?.quote?.created_at) : undefined,
@@ -444,13 +434,13 @@ class xTwitter {
         txt4Tl = dta.txt.replace(/(?:\()?\[?(https?:\/\/[^\s\)]+)\)?/g, y => { const idx = links.push(y) - 1; return `__L${idx}__`; }); // save urls
         txt4Tl = txt4Tl.replace(/#[^\s]*/gm, x => { const idx = hashtags.push(x) - 1; return `__H${idx}__`; }); // save hashtags
         txt4Tl = txt4Tl.replace(/@[^\s]*/gm, x => { const idx = users.push(x) - 1; return `__U${idx}__`; }); //save users
-        if (txt4Tl.length > 1000) { txt4Tl = txt4Tl.slice(0, 1000); cut = true; }
+        txt4Tl = txt4Tl.length > 3000 ? txt4Tl.slice(0, 3000) : txt4Tl;
 
         const googleTranslate = async () => {
             try {
-                const { text: out } = await translate(txt4Tl, { to: dta.lang });
+                const { text: out } = await translate(txt4Tl, { to: dta.lang, fetchOptions: Proxy ? { agent: Proxy } : undefined });
                 return out;
-            } catch (err) { return undefined; }
+            } catch (e) { return undefined; }
         }
 
         const fromApi = await googleTranslate();

@@ -52,7 +52,7 @@ export class apiPixivCustom implements ApiHandler {
 
         try {
             const gallegry = new MediaGalleryBuilder();
-            const components: any[] = []
+            const components: ContainerBuilder[] = [];
             const spoiler = pMsg.isSpoiler === true;
 
             let desc = `> ${emojis.int.user} [${pixivData.author}](${pixivData.url})`;
@@ -63,7 +63,7 @@ export class apiPixivCustom implements ApiHandler {
 
             let midleTxt: string | undefined = undefined;
             if (pixivData.title) midleTxt = `**${pixivData.title}**`
-            if (pixivData.descripcion) midleTxt += "\n\n" + pixivData.descripcion;
+            if (pixivData.descripcion) midleTxt += "\n\n" + (pixivData.descripcion.length > 2500 ? pixivData.descripcion.slice(0, 2500) : pixivData.descripcion);
             if (pixivData.tags) midleTxt += "\n\n" + pixivData.tags;
 
             pixivData.arch.forEach((file) => { gallegry.addItems(new MediaGalleryItemBuilder().setURL(`attachment://${file.name}`)); })
