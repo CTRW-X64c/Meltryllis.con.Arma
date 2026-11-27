@@ -113,7 +113,7 @@ export class xTwitterCustom implements ApiHandler {
                     const quoUser = xData.tQuote.name ? (xData.tQuote.name.length > 28 ? xData.tQuote.name.slice(0, 25) + `...` : xData.tQuote.name) : "Usuario desconocido!!";
                     const quoUrl = ((xData.tQuote.url && xData.tQuote.author) ? `\n[@${xData.tQuote.author}](https://x.com/${xData.tQuote.author})` : `\nURL no encontrada!`) + qDate
                     const citTxt = xData.tQuote?.txt ?? "";
-                    outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} \n ${xData.tQuote.stats}`} \n\n ${citTxt}`;
+                    outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} \n ${xData.tQuote.stats}`} \n\n${citTxt}`;
                 }
                 if (outTxtQuote) {
                     const quoTop = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: xData.tQuote.avtrPic } })).addTextDisplayComponents(new TextDisplayBuilder().setContent(outTxtQuote));

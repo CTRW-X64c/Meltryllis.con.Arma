@@ -94,15 +94,15 @@ async function msgSend(dta: msgSendIn) {
                         }
 
                         if (freshMsg && !embOk) {
-                            await freshMsg.edit({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` }).catch(() => null);
+                            await freshMsg.edit({ content: `> ## Nuevo [tweet](${twt}) de @${dta.xUser} \n \`Fallo embeding, mandando link original!\`` }).catch(() => null);
                         }
                     }
                 } else if (proccess.pack) {
                     const sMSg = dta.ch.send({ components: proccess.pack.components, files: proccess.pack.files, flags: MessageFlags.IsComponentsV2 })
-                    if (!sMSg) dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` })
+                    if (!sMSg) dta.ch.send({ content: `> ## Nuevo [tweet](${twt}) de @${dta.xUser} \n \`Fallo Meltrys.Api, mandando link original!\`` })
                 }
-            } catch { dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` }) }
-        } else { dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \'Fallo embeding, mandando link original!\'` }) }
+            } catch { dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \`Fallo al procesar link, mandando link original!\`` }) }
+        } else { dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \`Fallo al procesar link, mandando link original!\`` }) }
         await wait(100);
     }
 
