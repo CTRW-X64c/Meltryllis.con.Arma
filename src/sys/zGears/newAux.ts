@@ -3,6 +3,7 @@ import axios from 'axios';
 import { debug, info, warn } from "../logging";
 import { Agent } from 'https';
 
+// =========================== ProxyService =========================== //
 export let Proxy: Agent | undefined = undefined;
 let proxyStatus = false;
 const proxCheck = new Map<string, NodeJS.Timeout>();
@@ -62,17 +63,3 @@ export function startProxyChecker() {
     info(`✅ Sistema de Proxy: ${proxyUrl} Iniciado!`);
 }
 
-
-export async function axiCall(url: string): Promise<Response | undefined> {
-    let getData: Response
-    try {
-        getData = await axios.get(url, {
-            httpAgent: Proxy,
-            httpsAgent: Proxy,
-        });
-        if (getData.status !== 200 || !getData.ok) return undefined;
-    } catch (e) {
-        return undefined;
-    }
-    return getData;
-}

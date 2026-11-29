@@ -1,14 +1,9 @@
 // src/sys/embedding/Apis/PixivAPI.ts
 import { AttachmentBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ThumbnailBuilder, SectionBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
 import { ApiHandler, inParam, outResult } from "../embedingSwitch"
-import { debug, error } from "../../logging";
-import { translate } from '@vitalets/google-translate-api';
-import ffmpeg from 'fluent-ffmpeg';
-import { PassThrough } from 'stream';
-import ffmpegStatic from 'ffmpeg-static';
-import axios from "axios";
-import { Proxy } from "../../zGears/newAux";
+import { error } from "../../logging";
 import emojis from '../../../../adds/otros/emojis.json'
+import { callExtractor } from "./_engineMeltApis";
 
 // ================================= APi: xTwitter Meltrys ================================= //
 
@@ -39,18 +34,19 @@ export class xTwitterCustom implements ApiHandler {
         const mosaic = (pMsg.url.endsWith("/m") || pMsg.url.endsWith("/M")) ? true : false;
         const spoiler = pMsg.isSpoiler === true;
         // get dta
-        const xData = await xTwitter.getTweetData(xId, mosaic, iLang);
-        if (!xData) return { ok: false };
-        if (!xData.hasMedias && !xData.tweetDesc) return { ok: false };
+        const xData = await callExtractor<twitter>("twitter", { id: xId, mosaic: mosaic, tlLang: iLang });
+        if (!xData || !xData.data) return { ok: false };
+        if (!xData.data.hasMedias && !xData.data.tweetDesc) return { ok: false };
         try {
             const files: AttachmentBuilder[] = [], components: ContainerBuilder[] = [];
             // Formato plano
-            const TopTxt = `### ${emojis.int.user} ${xData.userName.length > 20 ? xData.userName.slice(0, 20) + `...` : xData.userName} \n[@${xData.showName}](https://x.com/${xData.showName}) ${xData.datePost ? ` **|** <t:${Math.floor(xData.datePost.getTime() / 1000)}:R>` : ""} \n${xData.stats}`
+            const pip = emojis.pipe
+            const statStrin = `${emojis.int.like}: ${xData.data.stats.likes} ${pip} ${emojis.int.bookmarks}: ${xData.data.stats.mark} ${pip} ${emojis.int.rtweet}: ${xData.data.stats.rTwets} ${pip} ${emojis.int.comento}: ${xData.data.stats.resp} ${pip} ${emojis.int.see}: ${xData.data.stats.views}`
+            const TopTxt = `### ${emojis.int.user} ${xData.data.userName.length > 20 ? xData.data.userName.slice(0, 20) + `...` : xData.data.userName} \n[@${xData.data.showName}](https://x.com/${xData.data.showName}) ${xData.data.datePost ? ` **|** ${xData.data.datePost}` : ""} \n${statStrin}`
             const BottomTxt = `${emojis.logos.twitter} ***X|Twitter • by Meltryllis Api *** `;
-
             // originalMedia
             const gallegry = new MediaGalleryBuilder(), gallegryExt = new MediaGalleryBuilder();
-            const GalBuildMas = xData.kchMedia.dtaMedia;
+            const GalBuildMas = xData.data.kchMedia.dtaMedia;
             if (GalBuildMas.length > 0) {
                 const fPart = GalBuildMas.slice(0, 10);
                 for (const XRa of fPart) {
@@ -73,7 +69,7 @@ export class xTwitterCustom implements ApiHandler {
             }
             // === QuoMedia == //
             const gallegryQuo = new MediaGalleryBuilder(), gallegryQuoExt = new MediaGalleryBuilder();
-            const GalBuildQuo = xData.tQuote.kchMedia.dtaMedia;
+            const GalBuildQuo = xData.data.tQuote?.kchMedia.dtaMedia ?? [];
             if (GalBuildQuo.length > 0) {
                 const fPart = GalBuildQuo.slice(0, 10);
                 for (const XTa of fPart) {
@@ -95,40 +91,42 @@ export class xTwitterCustom implements ApiHandler {
                 }
             }
             //Topinfo
-            const topChunk = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: xData.avatarPic } })).addTextDisplayComponents(new TextDisplayBuilder()
-                .setContent(TopTxt + (xData.kchMedia.overFile ? `\nEn galerías con más de 5 videos puede mostrarse mal o no cargar!!` : "")));
+            const topChunk = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: xData.data.avatarPic } })).addTextDisplayComponents(new TextDisplayBuilder()
+                .setContent(TopTxt + (xData.data.kchMedia.overFile ? `\nEn galerías con más de 5 videos puede mostrarse mal o no cargar!!` : "")));
             // ensambler
             const parte = new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
             const container = new ContainerBuilder();
-            if (pMsg.intCall) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ## Nuevo Post de @${xData.showName}`)).addSeparatorComponents(parte);
+            if (pMsg.intCall) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ## Nuevo Post de @${xData.data.showName}`)).addSeparatorComponents(parte);
             container.addSectionComponents(topChunk);
-            if (xData.tweetDesc) { container.addTextDisplayComponents(new TextDisplayBuilder().setContent(xData.tweetDesc)) };
+            if (xData.data.tweetDesc) { container.addTextDisplayComponents(new TextDisplayBuilder().setContent(xData.data.tweetDesc)) };
             if (gallegry.items.length > 0) container.addMediaGalleryComponents(gallegry);
             if (gallegryExt.items.length > 0) container.addMediaGalleryComponents(gallegryExt);
             // txtQue
-            if (wQuote) {
+            const quoteDta = xData.data.tQuote
+            if (wQuote && quoteDta) {
                 let outTxtQuote: string | undefined = undefined;
-                const qDate = xData.tQuote.datePost ? ` **|** <t:${Math.floor(xData.tQuote.datePost.getTime() / 1000)}:R>` : "";
-                if (xData.tQuote && (xData.tQuote.author || xData.tQuote.url || xData.tQuote.txt)) {
-                    const quoUser = xData.tQuote.name ? (xData.tQuote.name.length > 28 ? xData.tQuote.name.slice(0, 25) + `...` : xData.tQuote.name) : "Usuario desconocido!!";
-                    const quoUrl = ((xData.tQuote.url && xData.tQuote.author) ? `\n[@${xData.tQuote.author}](https://x.com/${xData.tQuote.author})` : `\nURL no encontrada!`) + qDate
-                    const citTxt = xData.tQuote?.txt ?? "";
-                    outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} \n ${xData.tQuote.stats}`} \n\n${citTxt}`;
+                const qDate = quoteDta.datePost ? ` **|** ${quoteDta.datePost}` : "";
+                if (quoteDta.author || quoteDta.url || quoteDta.txt) {
+                    const quoUser = quoteDta.name ? (quoteDta.name.length > 28 ? quoteDta.name.slice(0, 25) + `...` : quoteDta.name) : "Usuario desconocido!!";
+                    const quoUrl = ((quoteDta.url && quoteDta.author) ? `\n[@${quoteDta.author}](https://x.com/${quoteDta.author})` : `\nURL no encontrada!`) + qDate
+                    const citTxt = xData.data.tQuote?.txt ?? "";
+                    const staQuo = `${emojis.int.like}: ${quoteDta.stats.likes} ${pip} ${emojis.int.bookmarks}: ${quoteDta.stats.mark} ${pip} ${emojis.int.rtweet}: ${quoteDta.stats.rTwets} ${pip} ${emojis.int.comento}: ${quoteDta.stats.resp} ${pip} ${emojis.int.see}: ${quoteDta.stats.views}`
+                    outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} \n${staQuo}`} \n\n${citTxt}`;
                 }
                 if (outTxtQuote) {
-                    const quoTop = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: xData.tQuote.avtrPic } })).addTextDisplayComponents(new TextDisplayBuilder().setContent(outTxtQuote));
+                    const quoTop = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: quoteDta.avtrPic } })).addTextDisplayComponents(new TextDisplayBuilder().setContent(outTxtQuote));
                     container.addSeparatorComponents(parte).addSectionComponents(quoTop);
                 }
                 if (gallegryQuo.items.length > 0) { container.addMediaGalleryComponents(gallegryQuo); }
                 if (gallegryQuoExt.items.length > 0) { container.addMediaGalleryComponents(gallegryQuoExt); }
             };
             // close
-            const postBtn = new ButtonBuilder().setLabel("URL Post").setURL(xData.urlPost).setStyle(ButtonStyle.Link);
+            const postBtn = new ButtonBuilder().setLabel("URL Post").setURL(xData.data.urlPost).setStyle(ButtonStyle.Link);
             const endChunk = new SectionBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(BottomTxt)).setButtonAccessory(postBtn);
             container.addSeparatorComponents(parte).addSectionComponents(endChunk).setAccentColor(0x000055).setSpoiler(spoiler);
 
             components.push(container);
-            // === filesitos === //            // out
+            // === filesitos === //
             return { ok: true, pack: { files: files, components: components, isV2: true } }
 
         } catch (e) {
@@ -140,388 +138,21 @@ export class xTwitterCustom implements ApiHandler {
 
 // ================================= xTwitter Process ================================= //
 interface mediosDta { dtaMedia: { url: string; file?: AttachmentBuilder }[], overFile: boolean };
-
-interface twitterData {
-    urlPost: string, showName: string, userName: string, avatarPic: string, stats: string,
-    hasMedias: boolean, tweetDesc?: string,
-    kchMedia: mediosDta, datePost: Date | undefined,
-    tQuote: {
+interface twitter {
+    platform: "twitter";
+    urlPost: string;
+    showName: string;
+    userName: string;
+    stats: { likes: string, rTwets: string, resp: string, views: string, mark: string };
+    tweetDesc?: string;
+    avatarPic: string;
+    hasMedias: boolean;
+    datePost: string;
+    kchMedia: mediosDta;
+    tQuote?: {
         txt?: string, author?: string, url?: string, name?: string, avtrPic: string,
         kchMedia: mediosDta,
-        stats: string, datePost: Date | undefined
-    }
-};
-
-interface allMedia {
-    id: number,
-    url: string,
-    type: string,
-    formats?: { url: string, bit_rate?: number, bitrate?: number, container: string, duration?: number }[],
-};
-
-interface ApiFxResponse {
-    code: number;
-    status?: {
-        url: string;
-        text?: string;
-        likes?: number;
-        replies?: number;
-        reposts?: number;
-        views?: number;
-        bookmarks?: number;
-        created_at: Date;
-        media?: {
-            all?: allMedia[]
-            mosaic?: {
-                type?: string,
-                formats?: { jpeg?: string, webp?: string }
-            }
-        };
-        translation?: {
-            text?: string
-        }
-        // autor
-        author?: {
-            name: string;
-            screen_name: string;
-            url: string;
-            description: string;
-            avatar_url?: string;
-        };
-        // quote
-        quote?: {
-            url?: string;
-            text?: string;
-            author?: {
-                screen_name?: string;
-                name?: string;
-                avatar_url?: string
-            }
-            likes?: number;
-            replies?: number;
-            reposts?: number;
-            views?: number;
-            bookmarks?: number;
-            created_at: Date;
-            media?: {
-                all?: allMedia[];
-                mosaic?: {
-                    type?: string,
-                    formats?: { jpeg?: string, webp?: string }
-                }
-            }
-            translation?: {
-                text: string
-            }
-        }
-    };
-};
-
-interface tlInt { txt?: string, lang?: string }
-
-class xTwitter {
-
-    private static get headers() { return { method: 'GET' }; }
-
-    public static async getTweetData(idX: string, mosaic: boolean, tlLang?: string): Promise<twitterData | null> {
-        try {
-            let callURl = tlLang ? `https://api.fxtwitter.com/2/status/${idX}?lang=${tlLang}` : `https://api.fxtwitter.com/2/status/${idX}`;
-            const call = await fetch(callURl, { headers: this.headers });
-            const Data = await call.json() as ApiFxResponse;
-            if (!Data || Data.code !== 200) return null;
-
-            const postDta = Data.status?.media?.all?.map(v => v) || [];
-            const quoDta = Data.status?.quote?.media?.all?.map(v => v) || [];
-            const hasMedia = (postDta.length + quoDta.length) > 0;
-
-            // TXT GENERACION
-            const orgPost = Data.status?.text;
-            let twtPost: string | undefined = undefined;
-            if (orgPost && orgPost.length > 0) { twtPost = orgPost.length > 3000 ? (orgPost.slice(0, 2997) + "...") : orgPost }
-
-            const qTxtPo = Data.status?.quote?.text
-            let quoPost: string | undefined = undefined;
-            if (qTxtPo && qTxtPo.length > 0) { quoPost = qTxtPo.length > 1500 ? (qTxtPo.slice(0, 1497) + "...") : qTxtPo }
-
-            if (tlLang) {
-                const whaTL = this.wereLang(tlLang)
-                if (orgPost) {
-                    const grokTL = Data.status?.translation?.text;
-                    if (grokTL) twtPost = `### 📃 Traducido al ${whaTL}: \n\n${grokTL.length > 3000 ? grokTL.slice(0, 2997) + "..." : grokTL}`;
-                    else {
-                        const googleTL = await this.getTra({ txt: orgPost, lang: tlLang });
-                        if (googleTL) twtPost = `### 📃 Traducido al ${whaTL} by Google: \n\n${googleTL.length > 3000 ? (googleTL.slice(0, 2997) + "...") : googleTL}`
-                        else twtPost = `### 📃 Fallo la traduccion: \n\n${orgPost.length > 3000 ? (orgPost.slice(0, 2997) + "...") : orgPost}`
-                    }
-                }
-                const qPost = Data.status?.quote?.translation?.text
-                if (qPost) { quoPost = `### 📃 Traducido al ${whaTL}: \n\n${qPost.length > 1500 ? (qPost.slice(0, 1497) + "...") : qPost}` }
-                else if (qTxtPo) { quoPost = `### 📃 Fallo traduccion: \n\n${qTxtPo.length > 1500 ? (qTxtPo.slice(0, 1497) + "...") : qTxtPo}` }
-            }
-
-            // Multimedia Get
-            const gets = async () => {
-                const posMosaic = Data.status?.media?.mosaic?.formats?.jpeg ?? Data.status?.media?.mosaic?.formats?.webp;
-                if (mosaic && posMosaic) return { dtaMedia: [{ url: posMosaic }], overFile: false };
-                return await this.downMedias(postDta);
-            };
-
-            const getsQuo = async () => {
-                const quoMosaic = Data.status?.quote?.media?.mosaic?.formats?.jpeg ?? Data.status?.quote?.media?.mosaic?.formats?.webp;
-                if (mosaic && quoMosaic) return { dtaMedia: [{ url: quoMosaic }], overFile: false }
-                return await this.downMedias(quoDta);
-            };
-
-            return {
-                urlPost: Data.status?.url || "https://x.com",
-                showName: Data.status?.author?.screen_name || "Usuario desconocido",
-                userName: Data.status?.author?.name || "Usuario desconocido",
-                stats: this.numShort({ likes: Data.status?.likes, reTwi: Data.status?.reposts, resp: Data.status?.replies, views: Data.status?.views, book: Data.status?.bookmarks }),
-                tweetDesc: twtPost,
-                avatarPic: Data.status?.author?.avatar_url || 'https://pbs.twimg.com/profile_images/1955359038532653056/OSHY3ewP_200x200.jpg',
-                hasMedias: hasMedia,
-                kchMedia: await gets(),
-                datePost: Data.status?.created_at ? new Date(Data.status.created_at) : undefined,
-                //quoteData
-                tQuote: {
-                    txt: quoPost,
-                    author: Data.status?.quote?.author?.screen_name,
-                    name: Data.status?.quote?.author?.name,
-                    url: Data.status?.quote?.url,
-                    kchMedia: await getsQuo(),
-                    avtrPic: Data.status?.quote?.author?.avatar_url || 'https://pbs.twimg.com/profile_images/1955359038532653056/OSHY3ewP_200x200.jpg',
-                    stats: this.numShort({ likes: Data.status?.quote?.likes, reTwi: Data.status?.quote?.reposts, resp: Data.status?.quote?.replies, views: Data.status?.quote?.views, book: Data.status?.quote?.bookmarks }),
-                    datePost: Data.status?.quote?.created_at ? new Date(Data.status?.quote?.created_at) : undefined,
-                },
-            };
-
-        } catch (e: any) {
-            if (!e.message.includes("ABORT")) error(`[xTwitter] Error interno al obtener twitter ${idX}:${e}`);
-            return null;
-        }
-    }
-
-    private static numShort(dta: { likes?: number, reTwi?: number, resp?: number, views?: number, book?: number }): string {
-        const pipe = emojis.pipe;
-        const doIt = (pNumber: number | null | undefined) => {
-            if (!pNumber) return "0";
-            else if (pNumber >= 1_000_000_000) return `${(pNumber / 1_000_000_000).toFixed(1)}B`;
-            else if (pNumber >= 1_000_000) return `${(pNumber / 1_000_000).toFixed(1)}M`;
-            else if (pNumber >= 1_000) return `${(pNumber / 1_000).toFixed(1)}K`;
-            else return pNumber.toString();
-        }
-
-        return (`${emojis.int.like}: ${doIt(dta.likes)} ${pipe} ${emojis.int.bookmarks}: ${doIt(dta.book)} ${pipe} ${emojis.int.rtweet}: ${doIt(dta.reTwi)} ${pipe} ${emojis.int.comento}: ${doIt(dta.resp)} ${pipe} ${emojis.int.see}: ${doIt(dta.views)}`)
-    }
-
-    private static async downMedias(dta: allMedia[]): Promise<mediosDta> {
-        if (dta.length === 0) return { dtaMedia: [], overFile: false }
-
-        const dtaMedia: { url: string, file?: AttachmentBuilder }[] = [];
-        const overFile = dta.filter((X) => X.type !== "photo").length > 4;
-
-        const downMedia = async (downUrl: string) => {
-            try {
-                const limiteBytes = 9_961_472; // ~9.5 MB
-                const controller = new AbortController();
-                const res = await axios.get(downUrl, {
-                    headers: this.headers,
-                    signal: controller.signal,
-                    httpAgent: Proxy,
-                    httpsAgent: Proxy,
-                    responseType: 'stream'
-                });
-                if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
-
-                const headerContentLength = res.headers['content-length'];
-                const contentLength = typeof headerContentLength === 'string' ? headerContentLength : Array.isArray(headerContentLength) ? headerContentLength[0] : undefined;
-                if (contentLength && parseInt(contentLength, 10) > limiteBytes) { controller.abort(); return null; }
-
-                const chunks: Buffer[] = [];
-                let downloadedBytes = 0, exceeded = false;
-                if (res.data) {
-                    try {
-                        for await (const chunk of res.data) {
-                            const bufferChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-                            downloadedBytes += bufferChunk.length;
-                            if (downloadedBytes > limiteBytes) { exceeded = true; controller.abort(); break; }
-                            chunks.push(bufferChunk);
-                        }
-                    } catch (err: any) { if (err.name !== 'AbortError') throw err; }
-                }
-                if (exceeded) return null;
-                return Buffer.concat(chunks);
-            } catch (e: any) { error(`Erro en el procesa de descarga: ${e} | Causa: ${e.cause}`); return null }
-        }
-
-        for (const inf of dta) {
-            let downUrl = inf.url;
-
-            if (inf.type === "photo") {
-                const fixUrl = inf.url.replace(/([?&])name=orig/, '$1name=large')
-                dtaMedia.push({ url: fixUrl })
-            }
-
-            if (inf.type !== "gif" && inf.formats && inf.formats.length > 0) {
-                const mp4Formats = inf.formats.filter(fm => fm.container && fm.container.toLowerCase() === "mp4");
-                if (mp4Formats.length > 2) {
-                    const sorted = mp4Formats.sort((a, b) => {
-                        const bitA = a.bitrate || a.bit_rate || 0;
-                        const bitB = b.bitrate || b.bit_rate || 0;
-                        return bitA - bitB;
-                    });
-                    const numBit = (mp4Formats.length - 2), x = (numBit <= 0) ? 1 : numBit;
-                    downUrl = sorted[x].url;
-                }
-
-                if (overFile) {
-                    dtaMedia.push({ url: downUrl })
-                    continue;
-                }
-
-                const downVideo = await downMedia(downUrl)
-                if (!downVideo) { throw new Error("ABORT") /*downData.links.push(downUrl)*/ }
-                else {
-                    const arch = new AttachmentBuilder(downVideo, { name: `${inf.id}.mp4` })
-                    dtaMedia.push({ url: downUrl, file: arch })
-                }
-            }
-
-            if (inf.type === 'gif') {
-                const trg = inf.url.match(/(?:video\.twimg\.com)\/tweet_video\/([\w-]+)/i);
-                const match = trg ? trg[1] : null;
-
-                if (overFile) {
-                    downUrl = match ? `https://gif.fxtwitter.com/tweet_video/${match}.webp` : inf.url;
-                    dtaMedia.push({ url: downUrl })
-                    continue;
-                }
-
-
-                let chk: Response | null = await fetch(`https://gif.fxtwitter.com/tweet_video/${match}.webp`, { method: 'HEAD' }).catch((e) => {
-                    error(`ERROR EN FETCH REVISAR POR BLOQUEO DE HEAD!!: ${e}`); return null
-                });
-                downUrl = (chk && chk.ok) ? chk.url : inf.url;
-                if (downUrl === inf.url) { // verifi el Gif
-                    const downGif = await downMedia(downUrl)
-                    if (downGif) {
-                        if (this.isWebp(downGif)) {
-                            const arch = new AttachmentBuilder(downGif, { name: `${inf.id}.webp` })
-                            dtaMedia.push({ url: downUrl, file: arch })
-                        }
-                        else {
-                            const convert = await this.turnMp4ToWebp(downGif);
-                            if (convert) {
-                                const arch = new AttachmentBuilder(convert, { name: `${inf.id}.webp` })
-                                dtaMedia.push({ url: downUrl, file: arch })
-                            }
-                            else { dtaMedia.push({ url: downUrl }); }
-                        }
-                    } else { dtaMedia.push({ url: downUrl }) };
-                } else { dtaMedia.push({ url: downUrl }) }
-
-            }
-        }
-
-        return { dtaMedia, overFile }
-    }
-
-    private static async getTra(dta: tlInt): Promise<string | undefined> {
-        if (dta.txt === undefined) return undefined
-
-        let txt4Tl: string, cut = false, outTl: string | undefined = undefined;
-        const hashtags: string[] = [], links: string[] = [], users: string[] = [];
-        txt4Tl = dta.txt.replace(/(?:\()?\[?(https?:\/\/[^\s\)]+)\)?/g, y => { const idx = links.push(y) - 1; return `__L${idx}__`; }); // save urls
-        txt4Tl = txt4Tl.replace(/#[^\s]*/gm, x => { const idx = hashtags.push(x) - 1; return `__H${idx}__`; }); // save hashtags
-        txt4Tl = txt4Tl.replace(/@[^\s]*/gm, x => { const idx = users.push(x) - 1; return `__U${idx}__`; }); //save users
-        txt4Tl = txt4Tl.length > 3000 ? txt4Tl.slice(0, 3000) : txt4Tl;
-
-        const googleTranslate = async () => {
-            try {
-                const { text: out } = await translate(txt4Tl, { to: dta.lang, fetchOptions: Proxy ? { agent: Proxy } : undefined });
-                return out;
-            } catch (e) { return undefined; }
-        }
-
-        const fromApi = await googleTranslate();
-        if (fromApi) outTl = fromApi
-        else return undefined;
-
-        if (hashtags.length > 0) { outTl = outTl.replace(/__H(\d+)__/g, (_, index) => hashtags[parseInt(index)]); }
-        if (links.length > 0) { outTl = outTl.replace(/__L(\d+)__/g, (_, index) => links[parseInt(index)]); }
-        if (users.length > 0) { outTl = outTl.replace(/__U(\d+)__/g, (_, index) => users[parseInt(index)]); }
-
-        outTl = (outTl + (cut ? '...' : ""));
-        return outTl;
-    }
-
-    private static wereLang(lang: string): string {
-        const langName: Record<string, string> = {
-            "en": "Inglés", "es": "Español", "pt": "Portugués", "it": "Italiano",
-            "ja": "Japones", "ru": "Ruso", "hi": "Hindi", "ar": "Árabe",
-            "zh": "Chino", "fr": "Francés", "de": "Alemán", "ko": "Coreano",
-            "tr": "Turco", "nl": "Holandés", "sv": "Sueco", "fi": "Finlandés",
-            "da": "Danés", "no": "Noruego", "pl": "Polaco", "cs": "Checo",
-            "el": "Griego", "he": "Hebreo", "th": "Tailandés", "id": "Indonesio",
-            "vi": "Vietnamita", "ms": "Malayo", "uk": "Ucraniano", "ro": "Rumano",
-            "hu": "Húngaro"
-        };
-        const nLang = langName[lang];
-        if (!nLang) return lang;
-        return nLang;
-    }
-
-    private static isWebp(buffer: Buffer): boolean {
-        if (!buffer || buffer.length < 12) return false;
-        const riff = buffer.toString('ascii', 0, 4);
-        const webp = buffer.toString('ascii', 8, 12);
-        return riff === 'RIFF' && webp === 'WEBP';
-    }
-
-    private static turnMp4ToWebp(mp4Buffer: Buffer): Promise<Buffer | null> {
-        if (ffmpegStatic) { ffmpeg.setFfmpegPath(ffmpegStatic); }
-        debug("[SYTEM CONVERT]: Se incio una conversion a webp")
-        return new Promise((resolve) => {
-            const inputStream = new PassThrough();
-            inputStream.end(mp4Buffer);
-
-            const outputStream = new PassThrough();
-            const chunks: Buffer[] = [];
-
-            outputStream.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-            outputStream.on('end', () => resolve(Buffer.concat(chunks)));
-
-            ffmpeg(inputStream)
-                .outputOptions([
-                    '-loop 0',
-                    '-qscale:v 75',
-                    '-r 12',
-                    //'-vf scale=480:-1',
-
-                ])
-                .format('webp')
-                .on('error', (err) => {
-                    console.error(`Error procesando video con FFmpeg: ${err.message}`);
-                    resolve(null);
-                })
-                .pipe(outputStream, { end: true });
-        });
-    }
+        stats: { likes: string, rTwets: string, resp: string, views: string, mark: string },
+        datePost: string | undefined
+    } | undefined;
 }
-
-//txt4Tl = txt4Tl.replace(/\r\n/g, '\n').replace(/\n{2,}/g, '\n').trim(); // quita doble saltos
-//txt4Tl = txt4Tl.replace(/\s{2,}/g, ' ').trim(); // removedor de doble espacios
-/*
-private static async libreTraslate(txt: string, lng: string): Promise<{ ApiTL?: string; ApiClave?: string; }> {
-    interface out { translatedText?: string, detectedLanguage?: { language?: string } }
-    const get = await fetch(`http://${IpTL}/translate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q: txt, source: "auto", target: lng, format: "text" })
-    });
-    if (!get.ok) return {};
-    const data = await get.json() as out;
-    if (!data.translatedText) return {};
-    return { ApiTL: data.translatedText, ApiClave: data.detectedLanguage?.language };
-}
-*/
