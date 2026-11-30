@@ -1,11 +1,9 @@
-import { Client, GuildTextBasedChannel, MessageFlags, } from "discord.js"
+import { Client, GuildTextBasedChannel } from "discord.js"
 import { deleteFollowTweet, getAllFollowTweet, updateFollowTweet } from "../sys/DB-Engine/links/followTweet"
 import { debug, error } from "../sys/logging";
-import { getGuildReplacementConfig } from "../sys/DB-Engine/links/Embed";
 import { bskyEngine } from "./blusky";
 import { stillOn } from "../sys/zGears/auxiliares";
-import { urlProcess } from "../sys/embedding/embedingSwitch";
-import localEmb from "../sys/embedding";
+import { outBGprocess } from "../sys/zGears/newAux";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 export async function initFolloX(C: Client): Promise<void> {
@@ -49,10 +47,10 @@ export async function tweEngine(cli: Client): Promise<void> {
 
             if (!chToSend) continue;
 
-            const newPost = await getting({ gremio: guild_id, userX: xUser, typeUserX: onlyMedia, lPost: lastPost });
+            const newPost = await getting({ gremio: guild_id, userX: xUser, typeUserX: onlyMedia, lPost: lastPost }).catch(() => null);
             if (!newPost) { continue }
 
-            msgSend({ ch: chToSend, guild: guild_id, tl: lang, xUser, lisTweets: newPost.lisTweets, lastPosID: newPost.lastPosID }).catch(() => null)
+            msgSend({ ch: chToSend, guild: guild_id, tl: lang, xUser, lisTweets: newPost.lisTweets, lastPosID: newPost.lastPosID }).catch(() => null);
             await wait(150)
         }
     } catch (e) { error(`Fallo el checkTwitterFollow ${e}`, "BG.TwitterFollow") }
@@ -62,47 +60,9 @@ export async function tweEngine(cli: Client): Promise<void> {
 // === msgSender === //
 interface msgSendIn { ch: GuildTextBasedChannel, guild: string, tl: string | null, xUser: string, lisTweets: string[]; lastPosID: string; }
 async function msgSend(dta: msgSendIn) {
-    const gConf = await getGuildReplacementConfig(dta.guild)
-    const remp = localEmb.getParam(gConf);
-
     for (const twt of dta.lisTweets.reverse()) {
         const iswTL = dta.tl ? `${twt}/${dta.tl}` : twt;
-        const proccess = await urlProcess({ oURL: iswTL, domain: "x.com", intCall: true, gConf, remp, guild: dta.guild })
-        if (proccess.ok) {
-            try {
-                if (proccess.fix) {
-                    const msgEmb = await dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser}` }).catch(() => null);
-                    await wait(3_000);
-
-                    if (msgEmb && msgEmb.embeds.length === 0) {
-                        let freshMsg = dta.ch.messages.cache.get(msgEmb.id) ?? await dta.ch.messages.fetch(msgEmb.id).catch(() => null);
-                        if (!freshMsg) continue;
-                        if (freshMsg.embeds.length > 0) continue;
-
-                        let embOk = false;
-                        for (let att = 1; att <= 2; att++) {
-                            await freshMsg.edit({ content: "⏳" }).catch(() => null);
-                            await wait(2_000 * att);
-
-                            await freshMsg.edit({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser}` }).catch(() => null);
-                            await wait(3_000 * att);
-
-                            freshMsg = await freshMsg.channel.messages.fetch(freshMsg.id).catch(() => null);
-
-                            if (!freshMsg) break;
-                            if (freshMsg.embeds.length > 0) { embOk = true; break }
-                        }
-
-                        if (freshMsg && !embOk) {
-                            await freshMsg.edit({ content: `> ## Nuevo [tweet](${twt}) de @${dta.xUser} \n \`Fallo embeding, mandando link original!\`` }).catch(() => null);
-                        }
-                    }
-                } else if (proccess.pack) {
-                    const sMSg = dta.ch.send({ components: proccess.pack.components, files: proccess.pack.files, flags: MessageFlags.IsComponentsV2 })
-                    if (!sMSg) dta.ch.send({ content: `> ## Nuevo [tweet](${twt}) de @${dta.xUser} \n \`Fallo Meltrys.Api, mandando link original!\`` })
-                }
-            } catch { dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \`Fallo al procesar link, mandando link original!\`` }) }
-        } else { dta.ch.send({ content: `> ## Nuevo [tweet](${proccess.fix}) de @${dta.xUser} \n \`Fallo al procesar link, mandando link original!\`` }) }
+        await outBGprocess({ orgLink: twt, newLink: iswTL, sujeto: `@${dta.xUser}`, ch: dta.ch, service: "x.com", guild: dta.guild, title: "tweet" }).catch((e: any) => { error(`Fallo en el envio del tweet. ${e.message}`, "BG.TwitterFollow") });
         await wait(100);
     }
 
