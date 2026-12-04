@@ -356,7 +356,6 @@ async function rankServ(interacciones: ChatInputCommandInteraction, isAllowed: b
         } else {
             const dtaBono = getRankTable.Bonodere;
             for (const srv of dtaBono) {
-                console.log(srv)
                 const datte = new Date(getRankTable.JapanTime).toLocaleString("es-MX", { hour12: false, timeStyle: 'short', dateStyle: 'short' });
                 fields.push({
                     name: `ID: ${srv.number} | Name: ${srv.nameEN} (${srv.nameJP}) | Update: ${srv.update ? emj.cmn.ok : emj.cmn.fail} \n> JP Time: ${datte}`,

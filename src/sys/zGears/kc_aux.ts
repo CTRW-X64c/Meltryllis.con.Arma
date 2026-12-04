@@ -444,7 +444,6 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
         // ======================================== Mantenimiento ======================================== //
         case "mntStar24h": // preaviso 12hrs
             const clkStr = JSTtoUTC(maint.lastMaintStart);
-            console.log(`mante pre aviso ${clkStr}`)
             if (!clkStr) return null;
             const strLtime = clkStr.getTime() - getNowJST();
             const outSLT = turnDate(strLtime);
@@ -469,7 +468,7 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
                     ini: i18next.t("commands:kancolle.bgProsses.siwtchNotify_mntsStart", { a1: endDate }),
                     l30: i18next.t("commands:kancolle.bgProsses.siwtchNotify_mntsStart_30"),
                     l15: i18next.t("commands:kancolle.bgProsses.siwtchNotify_mntsStart_15"),
-                    fn: i18next.t("commands:kancolle.bgProsses.siwtchNotify_1h_uDesc", { a1: endDate }),
+                    fn: i18next.t("commands:kancolle.bgProsses.siwtchNotify_1h_uDesc", { a1: endDate, a2: maint.version ?? "unknown" }),
                 },
                 field: { A: [{ name: i18next.t("commands:kancolle.bgProsses.siwtchNotify_nextReset_A"), value: vlueTxt }] },
                 mTimmer: 60 * minuts,
@@ -507,7 +506,7 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
             return {
                 title: { A: i18next.t("commands:kancolle.bgProsses.siwtchNotify_1h_uTitle"), B: "TBA" },
                 desc: {
-                    ini: i18next.t("commands:kancolle.bgProsses.siwtchNotify_endMant"),
+                    ini: i18next.t("commands:kancolle.bgProsses.siwtchNotify_endMant", { a1: maint.version ?? "unknown" }),
                     l30: "TBA", l15: "TBA", fn: "TBA"
                 },
                 field: { A: [{ name: i18next.t("commands:kancolle.bgProsses.siwtchNotify_nextReset_A_F"), value: vlueTxt }] },
