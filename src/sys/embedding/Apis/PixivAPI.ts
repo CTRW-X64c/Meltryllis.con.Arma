@@ -1,5 +1,5 @@
 // src/sys/embedding/Apis/PixivAPI.ts
-import { MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, ContainerBuilder, SeparatorSpacingSize, TextDisplayBuilder, GuildTextBasedChannel } from "discord.js";
+import { MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, ContainerBuilder, SeparatorSpacingSize, TextDisplayBuilder, GuildTextBasedChannel, ButtonBuilder, ButtonStyle, SectionBuilder } from "discord.js";
 import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import { error } from "../../logging";
 import emojis from '../../../../adds/otros/emojis.json'
@@ -32,8 +32,7 @@ export class apiPixivCustom implements ApiHandler {
         const ch: GuildTextBasedChannel | null = (pMsg.message && !pMsg.message.channel.isDMBased()) ? pMsg.message.channel : null;
         if (ch) await ch.sendTyping();
 
-        const illustId = match;
-        const pixivData = await callExtractor<pixiv>("pixiv", { id: illustId });
+        const pixivData = await callExtractor<pixiv>("pixiv", { id: match });
         if (!pixivData.ok || !pixivData.data || pixivData.files.length === 0) return { ok: false };
         if (pixivData.data.fPic === 2) return { ok: false };
 
@@ -54,9 +53,10 @@ export class apiPixivCustom implements ApiHandler {
             const components: ContainerBuilder[] = [];
             const spoiler = pMsg.isSpoiler === true;
 
-            let desc = `> ${emojis.int.user} [${pixivData.data.author}](${pixivData.data.url})`;
+            let desc = `> ${emojis.int.user} [${pixivData.data.author}](https://www.pixiv.net/users/${pixivData.data.userID})`;
+            const postDate = pixivData.data.postDate ? `${emojis.pipe} ${pixivData.data.postDate}` : ""
             if (pixivData.data.stats) {
-                desc += `\n> ${emojis.int.like} **${pixivData.data.stats.likes}** ${emojis.pipe} ${emojis.int.see} **${pixivData.data.stats.view}** ${emojis.pipe} ${emojis.int.comento} **${pixivData.data.stats.comments}** ${emojis.pipe} ${emojis.int.bookmarks} **${pixivData.data.stats.guardados}**`;
+                desc += `\n> ${emojis.int.like} **${pixivData.data.stats.likes}** ${emojis.pipe} ${emojis.int.see} **${pixivData.data.stats.view}** ${emojis.pipe} ${emojis.int.comento} **${pixivData.data.stats.comments}** ${emojis.pipe} ${emojis.int.bookmarks} **${pixivData.data.stats.guardados}** ${postDate}`;
             }
 
             if (pixivData.data.numPages > 10) { desc += `\n> ${emojis.msc.gallery} **Mostrando 10 de ${pixivData.data.numPages} imagenes!**`; }
@@ -77,8 +77,10 @@ export class apiPixivCustom implements ApiHandler {
 
             if (midleTxt) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(midleTxt));
             if (gallegry.items.length > 0) container.addSeparatorComponents(parte).addMediaGalleryComponents(gallegry);
-            container.addSeparatorComponents(parte)
-                .addTextDisplayComponents(new TextDisplayBuilder().setContent(`${emojis.logos.pixiv} Pixiv • by Meltryllis Api`));
+            const addEndTxt = new SectionBuilder()
+                .addTextDisplayComponents(new TextDisplayBuilder().setContent(`${emojis.logos.pixiv} Pixiv • by Meltryllis Api`))
+                .setButtonAccessory(new ButtonBuilder().setLabel("URL Post").setURL(pixivData.data.url).setStyle(ButtonStyle.Link));
+            container.addSeparatorComponents(parte).addSectionComponents(addEndTxt);
 
             components.push(container);
             return { ok: true, pack: { components, files: pixivData.files, isV2: true } };
@@ -94,6 +96,7 @@ export class apiPixivCustom implements ApiHandler {
 interface pixiv {
     title: string;
     author: string;
+    userID: string;
     url: string;
     numPages: number;
     isNSFW: boolean;
@@ -102,5 +105,6 @@ interface pixiv {
     stats: { view: string; comments: string; likes: string; guardados: string };
     descripcion?: string;
     tags?: string;
+    postDate?: string;
 }
 
