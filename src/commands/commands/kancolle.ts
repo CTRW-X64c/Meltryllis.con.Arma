@@ -4,7 +4,7 @@ import i18next from 'i18next';
 import { hasPermission } from '../../sys/zGears/mPermission';
 import { debug, error } from '../../sys/logging';
 import { checkCooldown, masterPerm, msgDeleter, startCooldown } from '../../sys/zGears/auxiliares';
-import { allLefts, mantDates, turnDate, JSTtoUTC, getNowJST, rankServers, RankLevel, RecordEntry, senkaTables, gimeName } from '../../sys/zGears/kc_aux'
+import { allLefts, mantDates, turnDate, JSTtoUTC, getNowJST, rankInt, getDtaApi } from '../../sys/zGears/kc_aux'
 import { maint } from '../../sys/DB-Engine/links/KancolleBD'
 import emj from '../../../adds/otros/emojis.json'
 
@@ -329,13 +329,16 @@ async function rankServ(interacciones: ChatInputCommandInteraction, isAllowed: b
     let isActual = `## Hora JP actual: ${jstDate}`;
 
     const fields: { name: string, value: string, inline?: boolean }[] = [];
-    const emb = new EmbedBuilder().setImage("https://i.imgur.com/ZzQLWQ6.png").setColor(0x00FF00)
-        .setFooter({ text: `Kancolle Rank`, iconURL: "https://upload.wikimedia.org/wikipedia/ru/0/02/Kantai_Collection_logo.png" });
+    const emb = new EmbedBuilder().setImage("https://i.imgur.com/ZzQLWQ6.png").setColor(0x00FF00).setFooter({ text: `Kancolle Rank`, iconURL: "https://upload.wikimedia.org/wikipedia/ru/0/02/Kantai_Collection_logo.png" });
+
+    const getRankTable = await getDtaApi<rankInt>("kancolle-rank")
+    if (!getRankTable) { return }
+
     const server = interacciones.options.getString("servidor") ?? null;
     if (!server) {
         const selServ = interacciones.options.getString("sauce") ?? "1";
         if (selServ === "1") {
-            const dtaSenka = await senkaTables()
+            const dtaSenka = getRankTable.Senka
             if (dtaSenka.length === 0) {
                 await interacciones.editReply({ content: "Sorry algo fallo al recuperar los datos de Senku.su :(" })
                 return;
@@ -343,61 +346,64 @@ async function rankServ(interacciones: ChatInputCommandInteraction, isAllowed: b
 
             for (const srv of dtaSenka) {
                 fields.push({
-                    name: `ID: ${srv.num} | Name: ${gimeName(srv.name)} \n> Actualizado: ${srv.isUpdate ? emj.cmn.ok : emj.cmn.fail} | ${srv.updatedIn} JP Time`,
+                    name: `ID: ${srv.num} | Name: ${srv.name} ${srv.nameJP} \n> Actualizado: ${srv.isUpdate ? emj.cmn.ok : emj.cmn.fail} | ${srv.updatedIn} JP Time`,
                     value: `**Top 1:** ${srv.top1}pts | **Top 5:** ${srv.top5}pts | **Top 20:** ${srv.top20}pts \n**Top 100:** ${srv.top100}pts | **Top 500:** ${srv.top500}pts`
                 });
             };
             emb.setDescription(`# Ranking servers! \n> ${isActual}\n\n Los cutoff son a las 15:00hrs y 03:00hrs! \nMostrando información de los ${dtaSenka.length} servers! \n \`Algunos servers toman su tiempo en actualizar!\``)
                 .addFields(fields).setTitle("DATOS DE SENKA.SU").setURL("https://senka.su/en");
+
         } else {
-            const dtaBono = await rankServers();
-            if (!dtaBono.ok || !dtaBono.data) {
-                if (dtaBono.data) { isActual = `No pude obtener el mas reciente, JP hora ${dtaBono.date}`; }
-                else { await interacciones.editReply("No pude obtener la información de bonodere"); return; }
+            const dtaBono = getRankTable.Bonodere;
+            for (const srv of dtaBono) {
+                console.log(srv)
+                const datte = new Date(getRankTable.JapanTime).toLocaleString("es-MX", { hour12: false, timeStyle: 'short', dateStyle: 'short' });
+                fields.push({
+                    name: `ID: ${srv.number} | Name: ${srv.nameEN} (${srv.nameJP}) | Update: ${srv.update ? emj.cmn.ok : emj.cmn.fail} \n> JP Time: ${datte}`,
+                    value: `**Top 1:** ${srv.cutOff.t1}pts | **Top 5:** ${srv.cutOff.t5}pts | **Top 20:** ${srv.cutOff.t20}pts \n **Top 100:** ${srv.cutOff.t100}pts | **Top 500:** ${srv.cutOff.t500}pts`
+                })
             }
 
-            dtaBono.data.forEach((srv) => {
-                const updatedDate = new Date(srv.lastModified).toLocaleString("es-MX", { timeZone: 'Asia/Tokyo', hour12: false, timeStyle: 'short', dateStyle: 'short' });
-                fields.push({
-                    name: `ID: ${srv.number} | Name: ${srv.jpName} (${srv.jpName}) \n> Actualizado: ${dtaBono.ok ? (srv.updated ? emj.cmn.ok : emj.cmn.fail) : emj.cmn.fail} | ${updatedDate} JP Time`,
-                    value: `**Top 1:** ${srv.cutoff[1]}pts | **Top 5:** ${srv.cutoff[5]}pts | **Top 20:** ${srv.cutoff[20]}pts \n **Top 100:** ${srv.cutoff[100]}pts | **Top 500:** ${srv.cutoff[500]}pts`
-                })
-            });
-
-            emb.setDescription(`# Ranking servers! \n> ${isActual}\n\n Los cutoff son a las 15:00hrs y 03:00hrs! \nMostrando información de los ${dtaBono.data.length} servers! \n \`Algunos servers toman su tiempo en actualizar!\``)
+            emb.setDescription(`# Ranking servers! \n> ${isActual}\n\n Los cutoff son a las 15:00hrs y 03:00hrs! \nMostrando información de los ${dtaBono.length} servers! \n \`Algunos servers toman su tiempo en actualizar!\``)
                 .addFields(fields).setTitle("DATOS DE BONODERE.FAMLURO.ES").setURL("https://bonodere.famluro.es/");
         }
     }
     else {
-        const waitData = await rankServers();
-        if (!waitData.ok || !waitData.data) {
-            if (waitData.data) { isActual = `No pude obtener el mas reciente, JP hora ${waitData.date}`; }
-            else {
-                await interacciones.editReply("No pude obtener la información del Rank|Server.");
-                return;
-            }
-        }
-
         const idNum = Number(server);
-        const dta = waitData.data.find((serv) => serv.number === idNum);
+        const dta = getRankTable.Bonodere.find((serv) => serv.number === idNum);
         if (!dta) {
             await interacciones.editReply("¡No encontré información del servidor especificado!");
             return;
         }
 
-        const updatedDate = new Date(dta.lastModified).toLocaleString("es-MX", { timeZone: 'Asia/Tokyo', hour12: false, timeStyle: 'short', dateStyle: 'short' });
-        const descSingle = `# Ranking de ${dta.jpName} (${dta.enName})! \n> ${isActual}\n\n Los cutoff son a las 15:00hrs y 03:00hrs!\n \`Algunos servers toman su tiempo en actualizar!\``;
-
-        const highestText = formatRecords(dta.records.higest);
-        const lowestText = formatRecords(dta.records.lowest);
+        const updatedDate = new Date(getRankTable.JapanTime).toLocaleString("es-MX", { timeZone: 'Asia/Tokyo', hour12: false, timeStyle: 'short', dateStyle: 'short' });
+        const descSingle = `# Ranking de ${dta.nameJP} (${dta.nameJP})! \n> ${isActual}\n\n Los cutoff son a las 15:00hrs y 03:00hrs!\n \`Algunos servers toman su tiempo en actualizar!\``;
 
         emb.setDescription(descSingle).addFields(
             {
-                name: `Actualizado: ${waitData.ok ? (dta.updated ? emj.cmn.ok : emj.cmn.fail) : emj.cmn.fail} | ${updatedDate} JP Time`,
-                value: `**TOP 1:** ${dta.cutoff[1]} pts\n**TOP 5:** ${dta.cutoff[5]} pts\n**TOP 20:** ${dta.cutoff[20]} pts\n**TOP 100:** ${dta.cutoff[100]} pts\n**TOP 500:** ${dta.cutoff[500]} pts`
+                name: `Actualizado: ${dta.update ? emj.cmn.ok : emj.cmn.fail} | ${updatedDate} JP Time`,
+                value: `**TOP 1:** ${dta.cutOff.t1} pts\n**TOP 5:** ${dta.cutOff.t5} pts\n**TOP 20:** ${dta.cutOff.t20} pts\n**TOP 100:** ${dta.cutOff.t100} pts\n**TOP 500:** ${dta.cutOff.t500} pts`
             },
-            { name: `📈 Histórico más Alto:`, value: highestText, inline: true },
-            { name: `📉 Histórico más Bajo:`, value: lowestText, inline: true }
+            {
+                name: `📈 Histórico más Alto:`,
+                value:
+                    `\`Top 1:\` \n**Periodo:** ${dta.best.t1.month} del ${dta.best.t1.year} \n**Puntaje:** ${dta.best.t1.valor}pts`
+                    + `\n\`Top 5:\` \n**Periodo:** ${dta.best.t5.month} del ${dta.best.t5.year} \n**Puntaje:** ${dta.best.t5.valor}pts`
+                    + `\n\`Top 20:\` \n**Periodo:** ${dta.best.t20.month} del ${dta.best.t20.year} \n**Puntaje:** ${dta.best.t20.valor}pts`
+                    + `\n\`Top 100:\` \n**Periodo:** ${dta.best.t100.month} del ${dta.best.t100.year} \n**Puntaje:** ${dta.best.t100.valor}pts`
+                    + `\n\`Top 500:\` \n**Periodo:** ${dta.best.t500.month} del ${dta.best.t500.year} \n**Puntaje:** ${dta.best.t500.valor}pts`,
+                inline: true
+            },
+            {
+                name: `📉 Histórico más Bajo: `,
+                value:
+                    `\`Top 1:\` \n**Periodo:** ${dta.worst.t1.month} del ${dta.worst.t1.year} \n**Puntaje:** ${dta.worst.t1.valor}pts`
+                    + `\n\`Top 5:\` \n**Periodo:** ${dta.worst.t5.month} del ${dta.worst.t5.year} \n**Puntaje:** ${dta.worst.t5.valor}pts`
+                    + `\n\`Top 20:\` \n**Periodo:** ${dta.worst.t20.month} del ${dta.worst.t20.year} \n**Puntaje:** ${dta.worst.t20.valor}pts`
+                    + `\n\`Top 100:\` \n**Periodo:** ${dta.worst.t100.month} del ${dta.worst.t100.year} \n**Puntaje:** ${dta.worst.t100.valor}pts`
+                    + `\n\`Top 500:\` \n**Periodo:** ${dta.worst.t500.month} del ${dta.worst.t500.year} \n**Puntaje:** ${dta.worst.t500.valor}pts`,
+                inline: true
+            }
         );
     }
 
@@ -415,10 +421,10 @@ async function rankServ(interacciones: ChatInputCommandInteraction, isAllowed: b
                 await interacciones.editReply({ content: "Ranking del servidor enviado al canal." });
                 return;
             } catch {
-                await interacciones.editReply({ content: `Algo falló al publicar el ranking en el canal. Mostrando respuesta privada:`, embeds: [emb] }); return;
+                await interacciones.editReply({ content: `Algo falló al publicar el ranking en el canal.Mostrando respuesta privada: `, embeds: [emb] }); return;
             }
         } else {
-            await interacciones.editReply({ content: `El comando está en Cooldown (${tommer.timeLeft}). Pide a un Admin que ejecute el comando para omitir el tiempo de espera.`, embeds: [emb] });
+            await interacciones.editReply({ content: `El comando está en Cooldown(${tommer.timeLeft}).Pide a un Admin que ejecute el comando para omitir el tiempo de espera.`, embeds: [emb] });
             return;
         }
     }
@@ -443,18 +449,4 @@ function turnIntoBoo(listSend: readonly string[] = [], listNtfy: readonly string
     return { snd: mapBools(listSend || []), ntfy: hasRole ? mapBools(listNtfy || []) : ntfyFalse };
 }
 
-// ===== up/down ranks ===== //
-function formatRecords(recordsObj: Record<RankLevel, RecordEntry>): string {
-    const mesesRecord: Record<number, string> = {
-        0: "Enero", 1: "Febrero", 2: "Marzo", 3: "Abril", 4: "Mayo", 5: "Junio",
-        6: "Julio", 7: "Agosto", 8: "Septiembre", 9: "Octubre", 10: "Noviembre", 11: "Diciembre"
-    };
-    const levels: RankLevel[] = ['1', '5', '20', '100', '500'];
-    return levels.map(level => {
-        const item = recordsObj[level];
-        if (!item) return `**Top ${level}:** N/A`;
-        const nombreMes = mesesRecord[item.month] ?? `Mes ${item.month}`;
-        return `**Top ${level}:** ${item.value.toLocaleString()} pts *(${nombreMes} ${item.year})*`;
-    }).join('\n');
-}
 
