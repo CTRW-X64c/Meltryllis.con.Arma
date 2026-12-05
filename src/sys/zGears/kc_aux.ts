@@ -2,9 +2,7 @@
 import i18next from "i18next";
 import { notifyKC, notifyType } from "../../bgProcess/KanCron";
 import { maint, updateKCmant } from "../DB-Engine/links/KancolleBD";
-import { debug, error, warn } from "../logging";
-import { translate } from "@vitalets/google-translate-api";
-import * as cheerio from 'cheerio';
+import { debug, error } from "../logging";
 import emj from '../../../adds/otros/emojis.json'
 
 // ========================================================= fetchMaint ========================================================= //
@@ -13,18 +11,16 @@ let ntfMantData: ntfMant = { MaintDate: null, endMantDate: null, url: null, twee
 const idStart = `mntStar`, idStarPre = 'mntStar24h', idEnd = `mntEnd`;
 const minuts = 60 * 1_000, HORA = 60 * minuts;
 
-interface TweetInfoTl { Orginal: string; isoES: string; isoEN: string }
+interface TweetInfoTl { jp: string, es: string, en: string }
 interface ntfMant { MaintDate: Date | null, endMantDate: Date | null, url: string | null, tweetInfo: TweetInfoTl | null, version: string | null };
-interface dataGit { MaintInfoLink: string, MaintStart: string, MaintEnd?: string }
 
 export async function mantChk() {
-    const fData = await fetchData("https://raw.githubusercontent.com/ElectronicObserverEN/Data/refs/heads/master/update.json")
-    if (!fData) return;
+    const processData = await getDtaApi<updateDta>("kancolle-update")
+    if (!processData) return;
 
-    const processData = await fData.json() as dataGit;
-    const newMaintStartStr = processData.MaintStart ?? null;
+    const newMaintStartStr = processData.manteStar ?? null;
     if (!newMaintStartStr) return;
-    const newMaintEndStr = processData.MaintEnd ?? null;
+    const newMaintEndStr = processData.manteEmd ?? null;
     //startManteTimes
     const newMaintDate = new Date(newMaintStartStr);
     const lastMantTime = maint?.lastMaintStart ? maint.lastMaintStart.getTime() : null;
@@ -33,12 +29,15 @@ export async function mantChk() {
     const endMantDate = newMaintEndStr ? new Date(newMaintEndStr) : null;
     const lastEndTime = maint?.MaintEnd ? maint.MaintEnd.getTime() : null;
     const endMantTime = endMantDate ? endMantDate.getTime() : null;
+    // version
+    const version = processData.version ?? null
 
     if (lastMantTime !== newMantTime) {
         maint.lastMaintStart = newMaintDate;
         maint.MaintEnd = endMantDate;
         maint.maintNotified = false;
-        await updateKCmant({ lastMaintStart: newMaintDate, maintNotified: false, lastNotificationTime: null, MaintEnd: endMantDate, version: maint.version });
+        maint.version = version
+        await updateKCmant({ lastMaintStart: newMaintDate, maintNotified: false, lastNotificationTime: null, MaintEnd: endMantDate, version: version });
     }
 
     if ((lastEndTime && endMantTime) && lastEndTime !== endMantTime) {
@@ -51,63 +50,19 @@ export async function mantChk() {
         if (newMantTime < Date.now()) {
             debug(`🔧 Mantenimiento pasado detectado en BD. Marcando como notificado silenciosamente.`, "KancolleBD");
             maint.maintNotified = true;
-            await updateKCmant({ lastMaintStart: newMaintDate, maintNotified: true, lastNotificationTime: null, MaintEnd: endMantDate, version: maint.version });
+            await updateKCmant({ lastMaintStart: newMaintDate, maintNotified: true, lastNotificationTime: null, MaintEnd: endMantDate, version: processData.version ?? null });
             return;
         }
 
-        const datTwet = await tweetKC.geTwiitter(processData.MaintInfoLink);
         debug(`🔧 Anunciando nuevo mantenimiento a los servidores: ${newMaintStartStr}`, "KancolleBD");
-        ntfMantData.MaintDate = newMaintDate; ntfMantData.endMantDate = endMantDate; ntfMantData.url = processData.MaintInfoLink; ntfMantData.tweetInfo = datTwet;
+        ntfMantData.MaintDate = newMaintDate; ntfMantData.endMantDate = endMantDate; ntfMantData.url = processData.twtURL; ntfMantData.tweetInfo = processData.tweTxt;
         notifyKC("mntAviso");
         maint.maintNotified = true;
         await updateKCmant({ lastMaintStart: newMaintDate, maintNotified: true, lastNotificationTime: new Date(), MaintEnd: endMantDate, version: maint.version });
     }
     if (!kcTimmers.has(idStart) || !kcTimmers.has(idEnd) || !kcTimmers.has(idStarPre)) { startMant().catch(() => null); }
-    getConstInfo().catch(() => null);
 }
 
-class tweetKC {
-    private static get headers() { return { method: 'GET' }; }
-
-    public static async geTwiitter(tweet: string): Promise<TweetInfoTl> {
-        let traslates = { Orginal: "Error al obtener el Tweet 😩", isoES: "Traduccion no disponible", isoEN: "Translation not available" };
-        try {
-            const match = tweet.match(/(?:twitter\.com|x\.com)\/\w+\/status\/(\d+)/i);
-            if (!match) return traslates;
-            const xId = match[1];
-
-            const call = await fetch(`https://api.fxtwitter.com/2/status/${xId}`, { headers: this.headers });
-            if (!call.ok) return traslates;
-
-            interface xTweet { code: number, status?: { text?: string } }
-            const Data = await call.json() as xTweet;
-            const orgTxT = Data.status?.text;
-            if (!Data || Data.code !== 200 || !orgTxT) return traslates;
-            traslates.Orginal = orgTxT.length > 1015 ? orgTxT.slice(0, 1015) + "..." : orgTxT;
-
-            const tlList = ["es", "en"];
-            for (const lang of tlList) {
-                try {
-                    const callGoogle = await this.googleTranslate(orgTxT, lang);
-                    if (callGoogle) {
-                        if (lang == "es") traslates.isoES = callGoogle.length > 1015 ? callGoogle.slice(0, 1015) + `...` : callGoogle;
-                        else traslates.isoEN = callGoogle.length > 1015 ? callGoogle.slice(0, 1015) + `...` : callGoogle;
-                    }
-                    await new Promise(X => setTimeout(X, 2_000)); // una pausa de hidratacion "emoji de wea guiñando"
-                } catch (e) { error(`Error obteniendo tweet: ${e}`, "KanCron"); }
-            }
-
-            return traslates;
-        } catch (e) { error(`Error obteniendo tweet: ${e}`, "KanCron"); return traslates }
-    }
-
-    private static async googleTranslate(text: string, lang: string): Promise<string | null> {
-        try {
-            const { text: out } = await translate(text, { to: lang });
-            return out;
-        } catch { return null; }
-    }
-}
 
 // ===== notifyMaint ===== //
 async function startMant() {
@@ -489,7 +444,6 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
         // ======================================== Mantenimiento ======================================== //
         case "mntStar24h": // preaviso 12hrs
             const clkStr = JSTtoUTC(maint.lastMaintStart);
-            console.log(`mante pre aviso ${clkStr}`)
             if (!clkStr) return null;
             const strLtime = clkStr.getTime() - getNowJST();
             const outSLT = turnDate(strLtime);
@@ -514,7 +468,7 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
                     ini: i18next.t("commands:kancolle.bgProsses.siwtchNotify_mntsStart", { a1: endDate }),
                     l30: i18next.t("commands:kancolle.bgProsses.siwtchNotify_mntsStart_30"),
                     l15: i18next.t("commands:kancolle.bgProsses.siwtchNotify_mntsStart_15"),
-                    fn: i18next.t("commands:kancolle.bgProsses.siwtchNotify_1h_uDesc", { a1: endDate }),
+                    fn: i18next.t("commands:kancolle.bgProsses.siwtchNotify_1h_uDesc", { a1: endDate, a2: maint.version ?? "unknown" }),
                 },
                 field: { A: [{ name: i18next.t("commands:kancolle.bgProsses.siwtchNotify_nextReset_A"), value: vlueTxt }] },
                 mTimmer: 60 * minuts,
@@ -538,9 +492,9 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
                         { name: "> ***🇯🇵 JST*** | ***GMT+9***", value: `📅 INICIO: \`${tim.sJP}\` \n📅 TERMINO: \`${tim.eJP}\`` },
                         { name: "> ***🌐 UTC***", value: `📅 INICIO: \`${tim.sUTC}\` \n📅 TERMINO: \`${tim.eUTC} \`` },
                         { name: "> ***🇲🇽 MX_City*** | ***🇸🇻 SV*** | ***🇨🇷 CR*** | ***GMT-6***", value: `📅 INICO: \`${tim.sMX}\` \n📅 TERMINO: \`${tim.eMX}\`` },
-                        { name: "> ***Tweet del anuncio:***", value: ntfMantData.tweetInfo ? ntfMantData.tweetInfo.Orginal : "No disponible!" },
-                        { name: "> ***Tweet traducido al Español:***", value: ntfMantData.tweetInfo ? ntfMantData.tweetInfo.isoES : "No disponible!" },
-                        { name: "> ***Tweet traducido al Inglés:***", value: ntfMantData.tweetInfo ? ntfMantData.tweetInfo.isoEN : "No disponible!" }
+                        { name: "> ***Tweet del anuncio:***", value: ntfMantData.tweetInfo ? ntfMantData.tweetInfo.jp : "No disponible!" },
+                        { name: "> ***Tweet traducido al Español:***", value: ntfMantData.tweetInfo ? ntfMantData.tweetInfo.es : "No disponible!" },
+                        { name: "> ***Tweet traducido al Inglés:***", value: ntfMantData.tweetInfo ? ntfMantData.tweetInfo.en : "No disponible!" }
                     ]
                 },
                 mTimmer: 0,
@@ -552,7 +506,7 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
             return {
                 title: { A: i18next.t("commands:kancolle.bgProsses.siwtchNotify_1h_uTitle"), B: "TBA" },
                 desc: {
-                    ini: i18next.t("commands:kancolle.bgProsses.siwtchNotify_endMant"),
+                    ini: i18next.t("commands:kancolle.bgProsses.siwtchNotify_endMant", { a1: maint.version ?? "unknown" }),
                     l30: "TBA", l15: "TBA", fn: "TBA"
                 },
                 field: { A: [{ name: i18next.t("commands:kancolle.bgProsses.siwtchNotify_nextReset_A_F"), value: vlueTxt }] },
@@ -561,42 +515,12 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
                 urlPic: { A: "https://i.imgur.com/sInDmjs.jpeg" }
             };
         case "rank":
-            const rank = leftTimeConv({ type: 'daily', hours: [3, 15], minutes: 0 })
-            const jpF = new Date().toLocaleString("es-MX", { timeZone: 'Asia/Tokyo', hour12: false, timeStyle: 'short', dateStyle: 'short' });
-            let isActual = `### Hora de actualizacion: ${jpF} JP Time`;
-            const newFields: { name: string, value: string, inline?: boolean }[] = [];
-            const senkDta = await senkaTables()
-            if (senkDta.length > 0) {
-                for (const sSnk of senkDta) {
-                    newFields.push(
-                        {
-                            name: `ID: ${sSnk.num} | Name: ${gimeName(sSnk.name)} \n> upDate: ${sSnk.isUpdate ? emj.cmn.ok : emj.cmn.fail} | Hora: ${sSnk.updatedIn}`,
-                            value: `**Top 1:** ${sSnk.top1}pts | **Top 5:** ${sSnk.top5}pts | **Top 20:** ${sSnk.top20}pts \n **Top 100:** ${sSnk.top100}pts | **Top 500:** ${sSnk.top500}pts`
-                        }
-                    )
-                }
-            }
-            else {
-                const dtaRnk = await rankServers();
-                if (!dtaRnk.ok || !dtaRnk.data) {
-                    if (dtaRnk.data) { isActual = ` > Cache: ${dtaRnk.date} JP time`; }
-                    else { return null }
-                }
-                for (const srv of dtaRnk.data) {
-                    const upDate = new Date(srv.lastModified).toLocaleString("es-MX", { timeZone: 'Asia/Tokyo', hour12: false, timeStyle: 'short', dateStyle: 'short' });
-                    newFields.push({
-                        name: `ID: ${srv.number} | Name: ${srv.jpName} (${srv.enName}) \n> Actual: ${dtaRnk.ok ? (srv.updated ? emj.cmn.ok : emj.cmn.fail) : emj.cmn.fail} | ${upDate} JP Time`,
-                        value: `**Top 1:** ${srv.cutoff[1]}pts | **Top 5:** ${srv.cutoff[5]}pts | **Top 20:** ${srv.cutoff[20]}pts \n **Top 100:** ${srv.cutoff[100]}pts | **Top 500:** ${srv.cutoff[500]}pts`
-                    });
-                }
-            }
-
             return {
                 title: { A: `**Senka.su - Ranking Cutoff!!**`, B: "**Mostrando actualizacion de pts.**" },
-                desc: { ini: `## Ranking Cutoff!`, l30: "TBA", l15: "TBA", fn: (isActual + `\n **${emj.cmn.ok} = Puntaje actualizado.**` + `\n \`/kancolle rank\``) },
-                field: { A: [], B: newFields },
-                mTimmer: rank,
-                ntfy: { ntf_30: false, ntf_15: false, ntf_end: true, },
+                desc: { ini: `## Ranking Cutoff!`, l30: "TBA", l15: "TBA", fn: "TBA" },
+                field: { A: [], B: [] },
+                mTimmer: 0,
+                ntfy: { ntf_30: false, ntf_15: false, ntf_end: false, },
                 urlPic: { A: "https://i.imgur.com/ZzQLWQ6.png" }
             };
         case "verntf":
@@ -619,214 +543,49 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
     }
 };
 
-// =========================================================== RankData =========================================================== //
-interface rankKcheInt { date: number, info: SenkaData[] | BonodereData[] }
-const rankKche = new Map<string, rankKcheInt>();
+// =========================================================== CALLDATAS =========================================================== //
+const EXTRACTOR_URL = process.env.MELT_API_URL || "http://127.0.0.1:3000";
+export async function getDtaApi<Int>(aGet: string) {
+    const callAPI = await fetch(`${EXTRACTOR_URL}/${aGet}`)
+    if (!callAPI) return null
 
-// ================ RankData(bonder) ================ //
-export type RankLevel = '1' | '5' | '20' | '100' | '500';
-type Cutoff = Record<RankLevel, number>;
-export interface RecordEntry {
-    value: number;
-    year: number;
-    month: number;
+    const processDta = await callAPI.json() as Int
+    if (!processDta) return null
+
+    return processDta
 }
 
-export interface BonodereData {
-    number: number;
-    enName: string;
-    jpName: string;
-    cutoff: Cutoff;
-    lastModified: string | Date;
-    updated: boolean;
-    records: {
-        higest: Record<RankLevel, RecordEntry>;
-        lowest: Record<RankLevel, RecordEntry>;
-    };
-}
+interface senka { num: number, name: string, updatedIn: string, nameJP: string, isUpdate: boolean, top1: number, top5: number, top20: number, top100: number, top500: number }
+interface bonodere {
+    number: number, nameJP: string, nameEN: string, update: boolean,
+    cutOff: { t1: number, t5: number, t20: number, t100: number, t500: number },
+    best: {
+        t1: { valor: number, year: number, month: string },
+        t5: { valor: number, year: number, month: string },
+        t20: { valor: number, year: number, month: string },
+        t100: { valor: number, year: number, month: string },
+        t500: { valor: number, year: number, month: string },
+    },
+    worst: {
+        t1: { valor: number, year: number, month: string },
+        t5: { valor: number, year: number, month: string },
+        t20: { valor: number, year: number, month: string },
+        t100: { valor: number, year: number, month: string },
+        t500: { valor: number, year: number, month: string },
 
-export async function rankServers(): Promise<{ ok: boolean, data: BonodereData[] | null, date?: string }> {
-    const namKch = "bonodere", bondTemp = rankKche.get(namKch);
-    const jstDate = new Date().toLocaleString("es-MX", { timeZone: 'Asia/Tokyo', hour12: false, timeStyle: 'short', dateStyle: 'short' });
-
-    try {
-        const getData = await fetch(`https://bonodere.famluro.es/api/misc/serverdata`, { method: 'GET' });
-        if (!getData.ok) return { ok: false, data: bondTemp?.info as BonodereData[] ?? null, date: jstDate };
-
-        const data = (await getData.json()) as BonodereData[];
-        rankKche.set(namKch, { date: 0, info: data });
-        return { ok: true, data };
-    } catch (error) {
-        return { ok: false, data: bondTemp?.info as BonodereData[] ?? null, date: jstDate };
     }
 }
 
-// ================ RankData(senku) ================ //
-interface ServerStatus {
-    num: number;
-    name: string;
-    updatedIn: string;
+export interface rankInt { // Rank interface
+    JapanTime: string,
+    Senka: senka[],
+    Bonodere: bonodere[]
 }
 
-interface ServerRanking {
-    serverName: string;
-    isUpdated: boolean;
-    top1: number;
-    top5: number;
-    top20: number;
-    top100: number;
-    top500: number;
-}
-
-export interface SenkaData {
-    num: number;
-    name: string;
-    isUpdate: boolean;
-    updatedIn: string;
-    top1: number;
-    top5: number;
-    top20: number;
-    top100: number;
-    top500: number;
-}
-
-export async function senkaTables(): Promise<SenkaData[]> {
-    const namKch = "senka", timeGet = Date.now(), senkTemp = rankKche.get(namKch);
-    if (senkTemp) {
-        if (senkTemp.date + (10 * minuts) > timeGet) { return senkTemp.info as SenkaData[]; }
-        rankKche.delete(namKch)
-    }
-
-    const senkData = await fetch("https://senka.su/en").catch(() => null);
-    if (!senkData || !senkData.ok) return [];
-
-    const html = await senkData.text();
-    const $ = cheerio.load(html);
-
-    const serverStatuses: ServerStatus[] = [];
-
-    $('.server-list .ant-table-tbody tr td').each((_, td) => {
-        const $a = $(td).find('.server a');
-        const href = $a.attr('href') || '';
-        const numMatch = href.match(/num=(\d+)/);
-
-        if (numMatch) {
-            const num = parseInt(numMatch[1], 10);
-            const rawText = $a.text().trim();
-            const name = rawText.replace(/^\[\d+\]\s*/, '');
-            const updatedIn = $(td).find('.server-status').text().trim();
-
-            serverStatuses.push({ num, name, updatedIn });
-        }
-    });
-
-    const serverRankings: ServerRanking[] = [];
-
-    $('.server-ranking .ant-table-tbody tr').each((_, tr) => {
-        const cells = $(tr).find('td');
-
-        if (cells.length >= 6) {
-            const firstCell = $(cells[0]);
-            const serverName = firstCell.attr('title')?.trim() || firstCell.text().trim();
-
-            const nameCellDiv = firstCell.find('.cell');
-            const isUpdated = nameCellDiv.hasClass('text-success'); // true si tiene text-success
-
-            const parseVal = (index: number) => {
-                const valText = $(cells[index]).find('.cell.val').text().trim();
-                return parseInt(valText, 10) || 0;
-            };
-
-            serverRankings.push({
-                serverName,
-                isUpdated,
-                top1: parseVal(1),
-                top5: parseVal(2),
-                top20: parseVal(3),
-                top100: parseVal(4),
-                top500: parseVal(5),
-            });
-        }
-    });
-
-    const rankingsByName = new Map(
-        serverRankings.map(r => [r.serverName.toLowerCase().trim(), r])
-    );
-
-    const combinedServers: SenkaData[] = serverStatuses.map((status, index) => {
-        const rank = rankingsByName.get(status.name.toLowerCase().trim()) ?? serverRankings[index];
-        return {
-            ...status,
-            isUpdate: rank?.isUpdated ?? false,
-            top1: rank?.top1 ?? 0,
-            top5: rank?.top5 ?? 0,
-            top20: rank?.top20 ?? 0,
-            top100: rank?.top100 ?? 0,
-            top500: rank?.top500 ?? 0,
-        };
-    });
-
-    rankKche.set(namKch, { date: timeGet, info: combinedServers })
-
-    return combinedServers;
-}
-
-// ================ vers ================ //
-async function getConstInfo() {
-    const res = await fetch("https://w00g.kancolle-server.com/gadget_html5/js/kcs_const.js").catch(() => null);
-    if (!res || !res.ok) return;
-
-    const src = await res.text();
-    const raw = (obj: string, key: string) => { // find dta
-        const m = src.match(new RegExp(`${obj}\\.${key}\\s*=\\s*([^;]+);`));
-        return m ? m[1].trim() : undefined;
-    };
-
-    const value = (obj: string, key: string) => { // extractor de dtos
-        const rw = raw(obj, key);
-        if (rw === undefined) return undefined;
-        if ((rw.startsWith('"') && rw.endsWith('"')) || (rw.startsWith("'") && rw.endsWith("'"))) { return rw.slice(1, -1); }
-
-        const nu = Number(rw);
-        return Number.isNaN(nu) ? rw : nu;
-    };
-
-    const flag = (obj: string, key: string) => { // bolaños
-        const vl = value(obj, key);
-        if (vl === undefined) return undefined;
-        return Number(vl) > 0;
-    };
-
-    const chkEmrg = flag("MaintenanceInfo", "IsEmergency")
-    const chkMante = flag("MaintenanceInfo", "IsDoing")
-    const chkDta = value("MaintenanceInfo", "EndDateTime")
-
-    const stngMante = chkMante ? `Aviso de mantenimiento ${chkEmrg ? " de emergencia!!" : "!!"}` : null;
-    if (stngMante) warn(`Out: ${stngMante} || Date: ${chkDta}`);
-
-    const verOut = value("VersionInfo", "scriptVesion")?.toString()
-    if (verOut !== undefined && verOut !== maint.version) {
-        ntfMantData.version = maint.version;
-        await updateKCmant({
-            lastMaintStart: maint.lastMaintStart,
-            maintNotified: maint.maintNotified,
-            lastNotificationTime: maint.lastNotificationTime,
-            MaintEnd: maint.MaintEnd,
-            version: verOut
-        });
-        notifyKC('verntf').catch(() => null)
-        debug(`[KanCron]: Se envio avios de "verntf"`);
-    }
-}
-
-// === aux === //
-export function gimeName(name: string) {
-    const srvFixName: Record<string, string> = {
-        /*1*/ "Yokosuka": "横须贺镇守府 (Yokosuka)", /*2*/ "Kure": "呉镇守府 (Kure)", /*3*/ "Sasebo": "佐世保镇守府 (Sasebo)", /*4*/ "Maizuru": " 舞鹤镇守府 (Maizuru)",
-        /*5*/ "Ominato": "大凑警备府 (Ominato)", /*6*/ "Truk": " トラック泊地 (Truk)", /*7*/ "Lingga": "リンガ泊地 (Lingga)", /*8*/ "Rabaul": "ラバウル基地 (Rabaul)",
-        /*9*/ "Shortland": " ショートランド泊地 (Shortland)", /*10*/ "Buin": "ブイン基地 (Buin)", /*11*/ "Tawi-Tawi": " タウイタウイ泊地 (Tawi-Tawi)", /*12*/ "Palau": "パラオ泊地 (Palau)",
-        /*13*/ "Brunei": "ブルネイ泊地 (Brunei)", /*14*/ "Hitokappu": "単冠湾泊地 (Hitokappu)", /*15*/ "Paramushir": "幌筵泊地 (Paramushir)", /*16*/ "Sukumo": "宿毛湾泊地 (Sukumo)",
-        /*17*/ "Kanoya": "鹿屋基地 (Kanoya)", /*18*/ "Iwagawa": "岩川基地 (Iwagawa)", /*19*/ "Saiki": "佐伯湾泊地 (Saiki)", /*20*/ "Hashirajima": "柱岛泊地 (Hashirajima)"
-    };
-    return srvFixName[name] ?? name;
+interface updateDta { // Update interface
+    twtURL: string | null,
+    manteStar: string | null,
+    manteEmd: string | null,
+    version?: string,
+    tweTxt: { jp: string, es: string, en: string }
 }

@@ -6,20 +6,17 @@ import { fakeApiFB } from "./Apis/fbFakeApi"
 import { xTwitterCustom } from "./Apis/Alttwitter"
 import { redditMeltrys } from "./Apis/reddita"
 
-export interface contPack { [key: string]: { content?: string, embeds?: EmbedBuilder[], files?: AttachmentBuilder[], components?: ContainerBuilder[], isV2?: boolean } }
-export interface pResult {
-    ok: boolean;
-    fix?: string;
-    pack?: contPack[]
-}
+// =========== Interfaces =========== //
+export interface inParam { url: string, message?: Message, isSpoiler?: boolean, intCall?: boolean }
+export interface itemsPack { content?: string, embeds?: EmbedBuilder[], files?: AttachmentBuilder[], components?: ContainerBuilder[], isV2?: boolean }
+export interface outResult { ok: boolean, fix?: string, pack?: itemsPack }
 
-export interface pMSGin { url: string, message?: Message, isSpoiler?: boolean, intCall?: boolean }
 export interface ApiHandler {
     name: string;
     isAvailable(): boolean;
     isDomain(domain: string): boolean;
     guildChk(domain: string, guildConfigs: Map<string, any>, guildId?: string): Promise<boolean>;
-    process(pMsg: pMSGin): Promise<pResult>;
+    process(pMsg: inParam): Promise<outResult>;
 }
 
 // =========== Registro de APIs =========== //
@@ -32,8 +29,8 @@ const apiHandlers: ApiHandler[] = [
 ];
 
 // =========== Procesador principal =========== //
-interface urlData { oURL: string, domain: string, guild: string, gConf: Map<string, any>, remp: Record<string, any>, msg?: Message, isSpoiler?: boolean }
-export async function urlProcess(dta: urlData): Promise<pResult> {
+interface urlData { oURL: string, domain: string, guild: string, gConf: Map<string, any>, remp: Record<string, any>, msg?: Message, isSpoiler?: boolean, intCall?: boolean }
+export async function urlProcess(dta: urlData): Promise<outResult> {
     for (const apiHandler of apiHandlers) {
         if (!apiHandler.isAvailable()) continue;
         if (!apiHandler.isDomain(dta.domain)) continue;
@@ -42,7 +39,7 @@ export async function urlProcess(dta: urlData): Promise<pResult> {
         if (!shouldUse) continue;
 
         try {
-            const apiResult = await apiHandler.process({ url: dta.oURL, message: dta.msg, isSpoiler: dta.isSpoiler });
+            const apiResult = await apiHandler.process({ url: dta.oURL, message: dta.msg, isSpoiler: dta.isSpoiler, intCall: dta.intCall });
             if (apiResult.ok === true) return apiResult;
         } catch (err) {
             debug(`Error crítico en API ${apiHandler.name}: ${(err as Error).message}`, "Events.MessageCreate");

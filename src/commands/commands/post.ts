@@ -1,9 +1,10 @@
 // src/Events-Commands/commands/post.ts
-import { ChatInputCommandInteraction, SlashCommandBuilder, PermissionFlagsBits, MessageFlags, TextChannel, Message, Attachment, ChannelType } from "discord.js";
+import { ChatInputCommandInteraction, SlashCommandBuilder, PermissionFlagsBits, MessageFlags, TextChannel, Message, Attachment, ChannelType, GuildTextBasedChannel } from "discord.js";
 import { error, debug } from "../../sys/logging";
 import { hasPermission } from "../../sys/zGears/mPermission";
 import i18next from "i18next";
 import { masterPerm } from "../../sys/zGears/auxiliares";
+import { getRoleAssignments } from "../../sys/DB-Engine/links/Rolemoji";
 
 export async function registerPostCommand(): Promise<SlashCommandBuilder[]> {
     const postCommand = new SlashCommandBuilder()
@@ -64,6 +65,12 @@ export async function registerPostCommand(): Promise<SlashCommandBuilder[]> {
                 .addChannelTypes(ChannelType.GuildText, ChannelType.PrivateThread, ChannelType.PublicThread, ChannelType.GuildAnnouncement)
             )
             .addBooleanOption(o => o.setName("borrar").setDescription("Borrar el mensaje con el JSON después de publicar").setRequired(false))
+        )
+        .addSubcommand(s => s
+            .setName("react")
+            .setDescription("añade reacciones a un mensaje")
+            .addStringOption(o => o.setName("mensaje_id").setRequired(true).setDescription("mensaje id"))
+            .addChannelOption(o => o.setName("chanel_msg").setDescription("canal del mesanje").setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.PrivateThread, ChannelType.PublicThread, ChannelType.GuildAnnouncement))
         );
     return [postCommand] as SlashCommandBuilder[];
 }
@@ -96,6 +103,9 @@ export async function handlePostCommand(interaction: ChatInputCommandInteraction
                 break;
             case "embed":
                 await PostEmbed(interaction);
+                break;
+            case "react":
+                await addReact(interaction);
                 break;
             default:
                 await interaction.reply({
@@ -738,4 +748,96 @@ async function PostEmbed(interaction: ChatInputCommandInteraction): Promise<void
             });
         }
     }
+}
+
+/////////////////// AddReact ///////////////////
+
+async function addReact(interaction: ChatInputCommandInteraction) {
+    const { guild, options, channel } = interaction;
+
+    if (!guild) {
+        await interaction.reply({ content: "Solo se puede ejecutar en servidores", flags: MessageFlags.Ephemeral }).catch(() => null);
+        return;
+    }
+
+    const chDstRaw = options.getChannel("chanel_msg", true) as GuildTextBasedChannel;
+    const idMsg = options.getString("mensaje_id", true);
+
+    const findMsg = chDstRaw.messages.cache.get(idMsg) ?? await chDstRaw.messages.fetch(idMsg).catch(() => null);
+    if (!findMsg) {
+        await interaction.reply({ content: "No se encontró el mensaje, revisa el ID", flags: MessageFlags.Ephemeral }).catch(() => null);
+        return;
+    }
+
+    const getRolemoji = await getRoleAssignments(guild.id);
+    const isOnRoleMoji = Array.from(getRolemoji.values()).some((r) => r.messageId === idMsg);
+    if (isOnRoleMoji) {
+        await interaction.reply({ content: "No puedo reaccionar en mensajes asociados con /rolemoji.", flags: MessageFlags.Ephemeral }).catch(() => null);
+        return;
+    }
+
+    const bseTxtCH = (channel?.isTextBased() && !channel.isDMBased()) ? channel : null;
+    if (!bseTxtCH) {
+        await interaction.reply({ content: "Solo se puede ejecutar en servidores", flags: MessageFlags.Ephemeral }).catch(() => null);
+        return;
+    }
+
+    const getEmojiKey = (emjMSG: string): string[] => {
+        const emjList: string[] = [];
+        const emjRgx = /<a?:[a-zA-Z0-9_]+:(\d+)>|\p{RGI_Emoji}/gv;
+        for (const match of emjMSG.matchAll(emjRgx)) {
+            const emjfind = match[1] ?? match[0];
+            if (!emjfind) continue;
+            if (!emjList.includes(emjfind)) emjList.push(emjfind);
+            if (emjList.length >= 7) break;
+        }
+        return emjList;
+    }
+
+    await interaction.reply({ content: "Envía aquí los emojis a añadir (máx. 7). Escribe `-cancelar` para salir.", flags: MessageFlags.Ephemeral }).catch(() => null);
+
+    const filter = (m: Message) => m.author.id === interaction.user.id && !!m.content?.trim();
+
+    const collector = bseTxtCH.createMessageCollector({ filter, time: 60_000, max: 1 });
+    collector.on('collect', async (message: Message) => {
+        const txt = message.content?.trim() ?? '';
+        if (txt.toLowerCase() === '-cancelar') {
+            await interaction.followUp({ content: i18next.t("commands:post.interacciones.stop"), flags: MessageFlags.Ephemeral }).catch(() => null);
+            collector.stop("cancelled");
+            return;
+        }
+
+        const findEmjos = getEmojiKey(txt);
+        if (findEmjos.length === 0) {
+            await interaction.followUp({ content: "No se encontraron Emojis en el mensaje!", flags: MessageFlags.Ephemeral }).catch(() => null);
+            collector.stop("no_emojis");
+            return;
+        }
+
+        try {
+            const atlEmjs = findMsg.reactions.cache;
+            let added = 0, fallEmj = 0;
+
+            for (const emj of findEmjos) {
+                if (atlEmjs.has(emj)) { fallEmj++; continue; }
+                const ok = await findMsg.react(emj).then(() => true).catch(() => false);
+                if (ok) added++; else fallEmj++;
+            }
+
+            await interaction.followUp({ content: `Se añadieron ${added}/${findEmjos.length} Emojis al mensaje`, flags: MessageFlags.Ephemeral }).catch(() => null);
+
+            collector.stop("success");
+            autoDeleteMessage(message).catch(() => null);
+
+        } catch (e: any) {
+            await interaction.followUp({ content: "Algo falló al realizar esta operación", flags: MessageFlags.Ephemeral }).catch(() => null);
+            error(`Error en añadir reacciones /post ERR: ${e.message}`);
+        }
+    });
+
+    collector.on('end', (_: any, reason: string) => {
+        if (reason === 'time') {
+            interaction.followUp({ content: i18next.t("commands:post.interacciones.reply_timeout_emb"), flags: MessageFlags.Ephemeral }).catch(() => null);
+        }
+    });
 }

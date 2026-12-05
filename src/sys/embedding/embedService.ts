@@ -5,7 +5,7 @@ import { getConfigMap } from "../DB-Engine/links/ReplyBots";
 import localEmb from "./index";
 import { debug, error } from "../logging";
 import i18next from "i18next";
-import { contPack, urlProcess } from "./embedingSwitch";
+import { itemsPack, urlProcess } from "./embedingSwitch";
 import { noEveryone, noEveryKche } from "../../bgProcess/noEvery"
 
 function isEveryone(msg: Message): boolean {
@@ -50,7 +50,7 @@ export default function startEmbedService(client: Client): void {
         const gConfigs = await getGuildReplacementConfig(gld.id)
         const rmpLocal = localEmb.getParam(gConfigs);
 
-        const iFix: string[] = [], iPack: contPack[] = [];
+        const iFix: string[] = [], iPack: itemsPack[] = [];
         for (const item of extractedUrls) {
             let domainSite: string | null = null;
             const originalUrl = item.url;
@@ -66,7 +66,7 @@ export default function startEmbedService(client: Client): void {
                     if (item.isSpoiler) messageContent = i18next.t("common:embedService.format_link_spoiler", { Site: domainSite, RemUrl: apiResult.fix });
                     iFix.push(messageContent);
                 }
-                if (apiResult.pack) iPack.push(...apiResult.pack);
+                if (apiResult.pack) iPack.push(apiResult.pack);
             }
         }
 
@@ -76,10 +76,9 @@ export default function startEmbedService(client: Client): void {
 };
 
 // ================================= sPost ================================= //
-async function sPost(msg: Message, dta: contPack[], autorId: string) {
-    const data = dta.map(r => Object.values(r)[0]);
+async function sPost(msg: Message, dta: itemsPack[], autorId: string) {
     let isFirst = true;
-    for (const post of data) {
+    for (const post of dta) {
         try {
             const flags = post.isV2 ? MessageFlags.IsComponentsV2 : undefined;
             if (isFirst) {

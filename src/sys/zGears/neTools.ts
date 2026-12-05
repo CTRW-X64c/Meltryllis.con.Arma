@@ -17,7 +17,7 @@ function getDomainsFromEnv(): Array<{ name: string; url: string; expectedStatus:
     const domains: Array<{ name: string; url: string; expectedStatus: number }> = [];
     if (Object.keys(embedingList).length === 0) { error("embeding service no esta funcionando!"); return []; }
     for (const [key, value] of Object.entries(embedingList)) {
-        if (key === "API_SFW" || key === "API_NSFW" || key === "Api") continue;
+        if (key === "API_SFW" || key === "API_NSFW") continue;
         const splitURL = value.split('|');
         for (const url of splitURL) {
             const fullUrl = ensureProtocol(url.trim());

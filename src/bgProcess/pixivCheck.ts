@@ -1,11 +1,8 @@
 import { Client, GuildTextBasedChannel } from "discord.js";
 import { deletePixi, getAllPixis, updatePixi } from "../sys/DB-Engine/links/PixivData";
 import { debug, error } from "../sys/logging";
-import urlStatusManager from "../sys/embedding/domainChecker";
-import { getGuildReplacementConfig } from "../sys/DB-Engine/links/Embed";
-import axios, { AxiosResponse } from "axios";
-import { Proxy } from "../sys/zGears/newAux";
 import { stillOn } from "../sys/zGears/auxiliares";
+import { outBGprocess } from "../sys/zGears/newAux";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 let galleta: string | null = null;
@@ -23,7 +20,6 @@ interface apichek {
     id: number,
     ch: GuildTextBasedChannel,
     guild: string,
-    doman: string | null,
     pUser: string,
     pUserName: string,
     iOn: boolean,
@@ -42,7 +38,6 @@ async function enginePixi(cli: Client) {
         if (!data.length) return;
         // kche
         const kacheCh: Record<string, GuildTextBasedChannel | null> = {};
-        const kacheDom: Record<string, string | null> = {};
         // BDelepa
         const depurBD = async (guildy: string, idBDpos: number, idDelKach: string) => {
             kacheCh[idDelKach] = null;
@@ -55,7 +50,7 @@ async function enginePixi(cli: Client) {
         for (const pixi of data) {
             const idKch = `${pixi.guild_id}-${pixi.chGuild}`;
 
-            let chToSend: GuildTextBasedChannel | null = null, dominio: string | null;
+            let chToSend: GuildTextBasedChannel | null = null;
             if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
             else {
                 const chekSrvCh = await stillOn({ cli, chkGuiId: pixi.guild_id, chkChID: pixi.chGuild });
@@ -71,17 +66,8 @@ async function enginePixi(cli: Client) {
 
             if (!chToSend) continue;
 
-            if (pixi.guild_id in kacheDom) { dominio = kacheDom[pixi.guild_id] }
-            else {
-                const gldCnfDom = await getGuildReplacementConfig(pixi.guild_id);
-                const hasCustom = (gldCnfDom.get("Pixiv")?.custom_url ?? null);
-                const localDomain = urlStatusManager.getActiveUrl("pixiv") ?? null;
-                const outDom = hasCustom ? hasCustom : localDomain;
-                kacheDom[pixi.guild_id] = outDom; dominio = outDom;
-            }
-
             await wait(300);
-            await proccesData({ id: pixi.id, guild: pixi.guild_id, ch: chToSend, pUser: pixi.pixiUser, pUserName: pixi.pixiUserName, doman: dominio, iOn: pixi.illustOn, mOn: pixi.mangaOn, nOn: pixi.novelOn, lastPost: { illust: pixi.lstPostIllust, manga: pixi.lstPostManga, novel: pixi.lstPostNovel } })
+            await proccesData({ id: pixi.id, guild: pixi.guild_id, ch: chToSend, pUser: pixi.pixiUser, pUserName: pixi.pixiUserName, iOn: pixi.illustOn, mOn: pixi.mangaOn, nOn: pixi.novelOn, lastPost: { illust: pixi.lstPostIllust, manga: pixi.lstPostManga, novel: pixi.lstPostNovel } }).catch(() => null);
         }
     } catch (e) { error(`Fallo el checkPixivFollow ${e}`, "BG.PixivFollow") }
 }
@@ -103,25 +89,21 @@ async function proccesData(dta: apichek) {
             'Referer': 'https://www.pixiv.net/',
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             'Cookie': galleta!
-        },
-        httpAgent: Proxy,
-        httpsAgent: Proxy,
+        }
     }
 
-    let data: AxiosResponse | null = null;
+    let data: Response | null = null;
     try {
-        data = await axios(url, options)
+        data = await fetch(url, options)
         if (!data || data.status !== 200) return;
-    } catch (e: any) { error(`Fallo el fetch de Pixis ${e.message}`, "BG.PixivFollow"); return }
+    } catch (e: any) { error(`Fallo el fetch de Pixis ${e.message}`, "BG.PixivFollow"); return };
 
-    const dataJson = await data.data as datApi;
+    const dataJson = await data.json() as datApi;
     if (dataJson.error) return;
 
     const illusIds = Object.keys(dataJson.body.illusts || {});
     const mangaIds = Object.keys(dataJson.body.manga || {});
     const novelIds = Object.keys(dataJson.body.novels || {});
-
-    const domaindo = dta.doman ? dta.doman : "pixiv.net";
 
     let listas = { illusList: [] as string[], mangaList: [] as string[], novelList: [] as string[] };
     let newLastIds = { illust: "NoAsignado", manga: "NoAsignado", novel: "NoAsignado" };
@@ -132,7 +114,7 @@ async function proccesData(dta: apichek) {
             const x = illusIds[inv];
             if (illusLastIds.includes(x)) break;
             if ((!dta.lastPost.illust || dta.lastPost.illust === "NoAsignado") && listas.illusList.length >= 2) break;
-            const ilusURL = `https://${domaindo}/artworks/${x}`;
+            const ilusURL = `https://www.pixiv.net/en/artworks/${x}`;
             listas.illusList.push(ilusURL)
         }
         newLastIds.illust = illusIds.slice(-4).reverse().join("#")
@@ -144,7 +126,7 @@ async function proccesData(dta: apichek) {
             const x = mangaIds[inv];
             if (mangaLastIds.includes(x)) break;
             if ((!dta.lastPost.manga || dta.lastPost.manga === "NoAsignado") && listas.mangaList.length >= 2) break;
-            const mangaURL = `https://${domaindo}/artworks/${x}`;
+            const mangaURL = `https://www.pixiv.net/en/artworks/${x}`;
             listas.mangaList.push(mangaURL)
         }
         newLastIds.manga = mangaIds.slice(-4).reverse().join("#")
@@ -156,13 +138,13 @@ async function proccesData(dta: apichek) {
             const x = novelIds[inv];
             if (novelLastIds.includes(x)) break;
             if ((!dta.lastPost.novel || dta.lastPost.novel === "NoAsignado") && listas.novelList.length >= 2) break;
-            const novelURL = `https://${domaindo}/artworks/${x}`;
+            const novelURL = `https://www.pixiv.net/en/artworks/${x}`;
             listas.novelList.push(novelURL)
         }
         newLastIds.novel = novelIds.slice(-4).reverse().join("#")
     }
 
-    await sendPost({ gld: dta.guild, ch: dta.ch, pUser: dta.pUser, pUserName: dta.pUserName, postList: listas, lastIds: newLastIds });
+    await sendPost({ gld: dta.guild, ch: dta.ch, pUser: dta.pUser, pUserName: dta.pUserName, postList: listas, lastIds: newLastIds }).catch(() => null);
 }
 
 // ============================================================== sndMSG ============================================================== //
@@ -180,27 +162,27 @@ async function sendPost(out: outMsg) {
         if (out.postList.illusList.length === 0 && out.postList.mangaList.length === 0 && out.postList.novelList.length === 0) return;
 
         const outMsg = async (url: string, tipo: "t1" | "t2" | "t3") => {
-            const tipoStr = tipo === "t1" ? `Nueva [Ilustración](${url})` : tipo === "t2" ? `Nuevo [Manga](${url})` : `Nueva [Novela](${url})`
-            await out.ch.send(`> ## Pixiv:  ${tipoStr} de ${out.pUserName}`)
+            const tipoStr = tipo === "t1" ? `Post Ilustración` : (tipo === "t2" ? `Post Manga` : `Post Novela`)
+            await outBGprocess({ orgLink: url, newLink: url, sujeto: out.pUserName, ch: out.ch, service: "pixiv.net", guild: out.gld, title: tipoStr }).catch((e: any) => { error(`Fallo el envio del Post Pixiv, ERROR: ${e.message},`, "BG.PixivFollow") });
         }
 
         if (out.postList.illusList.length > 0) {
             for (let inv = out.postList.illusList.length - 1; inv >= 0; inv--) {
-                await wait(250);
+                await wait(2_000);
                 await outMsg(out.postList.illusList[inv], "t1")
             }
         };
 
         if (out.postList.mangaList.length > 0) {
             for (let inv = out.postList.mangaList.length - 1; inv >= 0; inv--) {
-                await wait(250);
+                await wait(2_000);
                 await outMsg(out.postList.mangaList[inv], "t2")
             }
         };
 
         if (out.postList.novelList.length > 0) {
             for (let inv = out.postList.novelList.length - 1; inv >= 0; inv--) {
-                await wait(250);
+                await wait(2_000);
                 await outMsg(out.postList.novelList[inv], "t3")
             }
         };

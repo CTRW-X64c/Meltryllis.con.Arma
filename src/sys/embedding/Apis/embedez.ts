@@ -1,16 +1,13 @@
 // src/sys/embedding/Apis/embedez.ts
 import { debug, error } from "../../logging";
 import urlStatusManager, { embedezNSFW, embedezSFW } from "../domainChecker";
-import { ApiHandler, pMSGin, pResult } from "../embedingSwitch";
+import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 
 // ================================= APi: Embedez ================================= //
 export class apiEmbedez implements ApiHandler {
     name = "Embedez";
 
-    isAvailable(): boolean {
-        const apiUrl = urlStatusManager.getActiveUrl("Api");
-        return apiUrl !== null && apiUrl.includes("embedez.com");
-    }
+    isAvailable(): boolean { return urlStatusManager.getActiveUrl("Api") ? true : false; }
 
     isDomain(domain: string): boolean {
         if (!domain) return false;
@@ -27,7 +24,7 @@ export class apiEmbedez implements ApiHandler {
         return true;
     }
 
-    async process(pMsg: pMSGin): Promise<pResult> {
+    async process(pMsg: inParam): Promise<outResult> {
         const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
         interface embedezApi { success: boolean; shareUrl?: string; }
         const MAX_ATTEMPTS = 2;

@@ -7,6 +7,8 @@ import { getGuildReplacementConfig } from "../../sys/DB-Engine/links/Embed";
 import { countItems, FeedTables } from "../../sys/DB-Engine/database";
 import { getConfigMap } from "../../sys/DB-Engine/links/ReplyBots";
 import { getRoleAssignments } from "../../sys/DB-Engine/links/Rolemoji";
+import { rMetaList } from "../../sys/embedding/embedingConfig";
+import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 
 export async function registerSrvStatsCommand(): Promise<SlashCommandBuilder[]> {
     const myStsts = new SlashCommandBuilder()
@@ -78,16 +80,12 @@ async function getStats(interaction: ChatInputCommandInteraction, guild: Guild) 
             return txtL.join("\n");
         };
 
-        const embDta = await embed(guild.id)
-        const redSoc = await sociales(guild.id)
-        const workDta = await workHer(guild.id)
-        const roleMoji = await rolEmj(guild.id)
-
+        const bdStats = await getBDstats(guild.id)
         const fieldSrv = [
-            { name: "> Follow en redes sociales", value: redSoc },
-            { name: "> Configuraciones de /embed", value: embDta },
-            { name: "> Configuraciones de canles /work", value: workDta },
-            { name: "> Configuraciones de /rolemoji", value: roleMoji }
+            { name: "> Follow en redes sociales", value: bdStats.follow },
+            { name: "> Configuraciones de /embed", value: bdStats.emb },
+            { name: "> Configuraciones de canles /work", value: bdStats.worher },
+            { name: "> Configuraciones de /rolemoji", value: bdStats.rEmj }
         ]
 
         const dtaFoot = { text: `${interaction.user.tag} para mas info usa /help `, iconURL: interaction.user.displayAvatarURL() };
@@ -104,64 +102,76 @@ async function getStats(interaction: ChatInputCommandInteraction, guild: Guild) 
 
 
 // ============== Aux ============== //
-async function sociales(guild: string) { // X, Reddit, Youtube, Pixiv...
-    const social: FeedTables[] = ['mangadex_feeds', 'reddit_feeds', 'youtube_feeds', 'followTweetX', 'pixivData', `blueskya`]
-    const AT: Record<string, string> = { "mangadex_feeds": "Mangadex", "reddit_feeds": "Reddit", "youtube_feeds": "Youtube", "followTweetX": "Twitter", "pixivData": "Pixiv", "blueskya": "Bluesky" }
-    const lines: string[] = [];
+async function getBDstats(guild: string): Promise<{ follow: string, emb: string, worher: string, rEmj: string }> {
+    const follows = async () => { // X, Reddit, Youtube, Pixiv...
+        type sFollow = Exclude<FeedTables, "cronpost_config">;
+        const dtaLim = await getGuildLimits(guild);
+        const AT: Record<sFollow, { name: string, size: number }> = {
+            "mangadex_feeds": { name: "Mangadex", size: dtaLim.dexMax }, "reddit_feeds": { name: "Reddit", size: dtaLim.redMax }, "youtube_feeds": { name: "Youtube", size: dtaLim.ytMax },
+            "followTweetX": { name: "Twitter", size: dtaLim.tweetMax }, "pixivdata": { name: "Pixiv", size: dtaLim.pixiMax }, "blueskya": { name: "Bluesky", size: dtaLim.bskyMax },
+        };
 
-    for (const sc of social) {
-        const count = await countItems(guild, sc)
-        lines.push(`**${AT[sc]}:** ${count ?? 0} Suscripciones`)
+        const social = Object.keys(AT) as sFollow[];
+        const linesSC: string[] = [];
+        for (const sc of social) {
+            const count = await countItems(guild, sc);
+            linesSC.push(`**${AT[sc].name}:** ${count ?? 0}**/**${AT[sc].size} Suscripciones`);
+        };
+
+        return linesSC.join("\n");
     }
 
-    return lines.join("\n")
-}
+    const embed = async () => { // embed
+        const dtaRmp = await getGuildReplacementConfig(guild);
+        if (!dtaRmp || dtaRmp.size === 0) return "No hay configuraciones establecidas!";
 
-async function embed(guild: string): Promise<string> { // embed
-    const getDta = await getGuildReplacementConfig(guild);
-    if (!getDta || getDta.size === 0) return "No hay configuraciones establecidas!";
+        const linesEmb: string[] = [];
+        const keyList = rMetaList.map((lcl) => lcl.dbKey);
+        let countEmb = 0;
+        for (const [key, dta] of dtaRmp) {
+            countEmb++;
+            const isApi = !keyList.includes(key);
+            linesEmb.push(`${isApi ? "API: " : "**Remplazer:** "} ${key} | **Enable:** ${dta.enabled ? emjs.cmn.ok : emjs.cmn.fail} ${isApi ? "" : ` | **Custom:** ${dta.custom_url ? dta.custom_url : emjs.cmn.fail}`}`);
+            if (countEmb >= 8) break;
+        };
+        if (countEmb > 8) linesEmb.push(`mostrando ${countEmb}/${dtaRmp.size} usa \`/test\` para mas info`)
 
-    const lines: string[] = [];
-    let count = 0;
-    for (const [key, dta] of getDta) {
-        count++;
-        lines.push(`**Clave:** ${key} | **Enable:** ${dta.enabled ? emjs.cmn.ok : emjs.cmn.fail} | **Custom:** ${dta.custom_url ? dta.custom_url : emjs.cmn.fail}`);
-        if (count >= 8) break;
-    };
-    if (count >= 8) lines.push(`mostrando ${count}/${getDta.size} usa \`/test\` para mas info`)
-
-    return lines.join("\n");
-}
-
-async function workHer(guild: string) { // workhere
-    const dtaWork = await getConfigMap();
-    const guildDta = dtaWork.get(guild)
-    if (!guildDta || guildDta.size === 0) return "Sin configuraciones"
-
-    const lines: string[] = []
-    let count = 0;
-    for (const [ch, dta] of guildDta) {
-        count++;
-        lines.push(`**Canal:** <#${ch}> | **Reply:** ${dta.replyBots ? emjs.cmn.ok : emjs.cmn.fail} | **Work:** ${dta.enabled ? emjs.cmn.ok : emjs.cmn.fail}`);
-        if (count >= 8) break;
+        return linesEmb.join("\n");
     }
-    if (count >= 8) lines.push(`mostrando ${count}/${guildDta.size} usa \`/test\` para mas info`)
 
-    return lines.join("\n")
+    const workH = async () => { // workhere
+        const dtaWork = await getConfigMap();
+        const guildDta = dtaWork.get(guild)
+        if (!guildDta || guildDta.size === 0) return "Sin configuraciones"
+
+        const linesWH: string[] = []
+        let countWH = 0;
+        for (const [ch, dta] of guildDta) {
+            countWH++;
+            linesWH.push(`**Canal:** <#${ch}> | **Reply:** ${dta.replyBots ? emjs.cmn.ok : emjs.cmn.fail} | **Work:** ${dta.enabled ? emjs.cmn.ok : emjs.cmn.fail}`);
+            if (countWH >= 8) break;
+        }
+        if (countWH >= 8) linesWH.push(`mostrando ${countWH}/${guildDta.size} usa \`/test\` para mas info`)
+
+        return linesWH.join("\n")
+    }
+
+    const roleMoji = async () => { //rolemoji
+        const dtaEmj = await getRoleAssignments(guild);
+        if (!dtaEmj || dtaEmj.size === 0) return "No existen configuraciones";
+
+        const linesEmj: string[] = [];
+        let countEmj = 0
+        for (const dta of dtaEmj.values()) {
+            countEmj++
+            linesEmj.push(`ID: ${dta.id} | Emoji: ${dta.emoji} | Rol: <@&${dta.roleId}>`);
+            if (countEmj >= 8) break;
+        };
+        if (countEmj >= 8) linesEmj.push(`mostrando ${countEmj}/${dtaEmj.size} usa \`/rolemoji list\` para mas info`)
+
+        return linesEmj.join("\n");
+    }
+    const [follow, emb, worher, rEmj] = await Promise.all([follows(), embed(), workH(), roleMoji()]);
+    return { follow, emb, worher, rEmj }
 }
 
-async function rolEmj(guil: string) { // rolemoji
-    const emojis = await getRoleAssignments(guil);
-    if (!emojis || emojis.size === 0) return "No existen configuraciones";
-
-    const lines: string[] = [];
-    let count = 0
-    for (const dta of emojis.values()) {
-        count++
-        lines.push(`ID: ${dta.id} | Emoji: ${dta.emoji} | Rol: <@&${dta.roleId}>`);
-        if (count >= 8) break;
-    };
-    if (count >= 8) lines.push(`mostrando ${count}/${emojis.size} usa \`/rolemoji list\` para mas info`)
-
-    return lines.join("\n");
-}

@@ -1,8 +1,13 @@
 // src/sys/zGears/newAux.ts
 import axios from 'axios';
-import { debug, info, warn } from "../logging";
+import { debug, error, info, warn } from "../logging";
 import { Agent } from 'https';
+import { urlProcess } from '../embedding/embedingSwitch';
+import { GuildTextBasedChannel, MessageFlags } from 'discord.js';
+import { getGuildReplacementConfig } from '../DB-Engine/links/Embed';
+import localEmb from '../embedding';
 
+// =========================== ProxyService =========================== //
 export let Proxy: Agent | undefined = undefined;
 let proxyStatus = false;
 const proxCheck = new Map<string, NodeJS.Timeout>();
@@ -62,17 +67,50 @@ export function startProxyChecker() {
     info(`✅ Sistema de Proxy: ${proxyUrl} Iniciado!`);
 }
 
+// =========================== processMSG =========================== //
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+interface inBG { orgLink: string, newLink: string, sujeto: string, ch: GuildTextBasedChannel, service: string, guild: string, title: string, nsfw?: boolean }
+export async function outBGprocess(dta: inBG) {
+    const gConf = await getGuildReplacementConfig(dta.guild)
+    const remp = localEmb.getParam(gConf);
 
-export async function axiCall(url: string): Promise<Response | undefined> {
-    let getData: Response
     try {
-        getData = await axios.get(url, {
-            httpAgent: Proxy,
-            httpsAgent: Proxy,
-        });
-        if (getData.status !== 200 || !getData.ok) return undefined;
-    } catch (e) {
-        return undefined;
-    }
-    return getData;
+        const proccess = await urlProcess({ oURL: dta.newLink, domain: dta.service, intCall: true, gConf, remp, guild: dta.guild, isSpoiler: dta.nsfw })
+        if (proccess) {
+            if (proccess.fix) {
+                const isNSFW = dta.nsfw ? `> ## Nuevo ||[${dta.title}](${proccess.fix})|| de @${dta.sujeto}` : `> ## Nuevo [${dta.title}](${proccess.fix}) de @${dta.sujeto}`
+                const msgEmb = await dta.ch.send({ content: isNSFW }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB| Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+                await wait(3_000);
+
+                if (msgEmb && msgEmb.embeds.length === 0) {
+                    let freshMsg = dta.ch.messages.cache.get(msgEmb.id) ?? await dta.ch.messages.fetch(msgEmb.id).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+                    if (!freshMsg) return;
+                    if (freshMsg.embeds.length > 0) return;
+
+                    let embOk = false;
+                    for (let att = 1; att <= 3; att++) {
+                        await freshMsg.edit({ content: "⏳" }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+                        await wait(2_000 * att);
+
+                        await freshMsg.edit({ content: isNSFW }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+                        await wait(3_000 * att);
+
+                        freshMsg = await freshMsg.channel.messages.fetch(freshMsg.id).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+
+                        if (!freshMsg) break;
+                        if (freshMsg.embeds.length > 0) { embOk = true; break }
+                    }
+
+                    if (freshMsg && !embOk) { await freshMsg.edit({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo embeding, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null }); }
+                }
+
+            } else if (proccess.pack) {
+                const sMSg = await dta.ch.send({ components: proccess.pack.components, files: proccess.pack.files, flags: MessageFlags.IsComponentsV2 }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+                if (!sMSg) await dta.ch.send({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo Meltrys.Api, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+            };
+
+        } else { await dta.ch.send({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo al procesar link, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO RAW | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null }); }
+
+    } catch (e: any) { error(`[BG-SENDER]: Fallo el envio del mensaje. ERROR: ${e.message} SERVICIO: ${dta.service}`, "NEW-AUXILIAR") }
 }
+

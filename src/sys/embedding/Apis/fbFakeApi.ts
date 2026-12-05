@@ -1,4 +1,4 @@
-import { ApiHandler, pMSGin, pResult } from "../embedingSwitch";
+import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import urlStatusManager from "../domainChecker";
 import { error } from "../../logging";
 
@@ -18,7 +18,7 @@ export class fakeApiFB implements ApiHandler {
         return true;
     }
 
-    async process(pMsg: pMSGin): Promise<pResult> {
+    async process(pMsg: inParam): Promise<outResult> {
         try {
             if (!pMsg.url.includes("/share/")) { return { ok: false }; }
             let fbDom = this.cDom || urlStatusManager.getActiveUrl("facebook");

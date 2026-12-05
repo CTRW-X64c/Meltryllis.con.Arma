@@ -145,8 +145,7 @@ async function ComEmbed(interaction: ChatInputCommandInteraction, guild: Guild):
   const keyList = rMetaList.map((lcl) => lcl.dbKey);
   if (rcc && rcc.size > 0) {
     rcc.forEach((dta, key) => {
-      let isApi = true;
-      if (keyList.includes(key)) isApi = false;
+      const isApi = !keyList.includes(key);
       items.push(`> **${isApi ? `Api Embed: ${key}` : `Local Embed: ${key}`}**`
         + "\n"
         + `**Enable:** ${dta.enabled ? "✅" : "❌"}  ${isApi ? "" : ` | **Custom URL:** ${dta.custom_url ? dta.custom_url : "❌"}`} | Add: <@${dta.user_id}>`)

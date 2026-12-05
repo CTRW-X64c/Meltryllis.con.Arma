@@ -1,9 +1,8 @@
 import { Client, GuildTextBasedChannel } from "discord.js";
 import { deleteBskyFollow, getAllBlueskya, updateBskyLastPost } from "../sys/DB-Engine/links/blueSkya";
 import { debug, error } from "../sys/logging";
-import { getGuildReplacementConfig } from "../sys/DB-Engine/links/Embed";
-import urlStatusManager from "../sys/embedding/domainChecker";
 import { stillOn } from "../sys/zGears/auxiliares";
+import { outBGprocess } from "../sys/zGears/newAux";
 
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -14,7 +13,6 @@ export async function bskyEngine(cli: Client): Promise<void> {
         if (!dta || dta.length === 0) return;
         // Kche
         const kacheCh: Record<string, GuildTextBasedChannel | null> = {};
-        const kacheDom: Record<string, string | null> = {};
         // BDelepa
         const depurBD = async (guildy: string, idBDpos: number, idDelKach: string) => {
             kacheCh[idDelKach] = null;
@@ -27,7 +25,7 @@ export async function bskyEngine(cli: Client): Promise<void> {
         for (const bky of dta) {
             const idKch = `${bky.guild_id}-${bky.chanel}`;
 
-            let chToSend: GuildTextBasedChannel | null = null, dominio: string | null;
+            let chToSend: GuildTextBasedChannel | null = null
             if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
             else {
                 const chekSrvCh = await stillOn({ cli, chkGuiId: bky.guild_id, chkChID: bky.chanel });
@@ -43,19 +41,8 @@ export async function bskyEngine(cli: Client): Promise<void> {
 
             if (!chToSend) continue;
 
-            if (bky.guild_id in kacheDom) { dominio = kacheDom[bky.guild_id]; }
-            else {
-                const gldCnfDom = await getGuildReplacementConfig(bky.guild_id);
-                const hasCustom = (gldCnfDom.get("Bluesky")?.custom_url ?? null);
-                const localDomain = urlStatusManager.getActiveUrl("bluesky") ?? null;
-                const outDom = hasCustom ? hasCustom : localDomain;
-                kacheDom[bky.guild_id] = outDom; dominio = outDom;
-            }
-
             await wait(100);
-            await getFeed({
-                guild: bky.guild_id, ch: chToSend, dominio: dominio, lang: bky.lang, usrID: bky.bskyUserId, usrName: bky.bskyUserName, modo: bky.modo, lastPost: bky.lastPost
-            });
+            await getFeed({ guild: bky.guild_id, ch: chToSend, lang: bky.lang, usrID: bky.bskyUserId, usrName: bky.bskyUserName, modo: bky.modo, lastPost: bky.lastPost }).catch(() => null);
         }
     } catch (e) { error(`Fallo el bskyEngine ${e}`, "BG.bskyFollow") }
 }
@@ -67,7 +54,6 @@ interface ApiData {
     modo: boolean,
     lastPost: string | null,
     lang: string | null,
-    dominio: string | null,
     guild: string,
     ch: GuildTextBasedChannel
 }
@@ -99,14 +85,13 @@ async function getFeed(dta: ApiData) {
     const topIds = datJson.results.slice(0, 4).map(r => r.id).filter(Boolean);
     const lastPosIDs = topIds.length ? topIds.join('#') : "noLastPost";
 
-    await msgOutSend({ guild: dta.guild, ch: dta.ch, domain: dta.dominio, lang: dta.lang, bskyPosts, lastPosID: lastPosIDs, usrID: dta.usrID, usrName: dta.usrName })
+    await msgOutSend({ guild: dta.guild, ch: dta.ch, lang: dta.lang, bskyPosts, lastPosID: lastPosIDs, usrID: dta.usrID, usrName: dta.usrName }).catch(() => null);
 }
 
 // ========================================== outMsg ========================================== //
 interface msgOutSendIn {
     guild: string,
     ch: GuildTextBasedChannel,
-    domain: string | null,
     lang: string | null,
     usrID: string,
     usrName: string,
@@ -117,41 +102,9 @@ interface msgOutSendIn {
 async function msgOutSend(out: msgOutSendIn) {
     try {
         for (const exit of out.bskyPosts.reverse()) {
-            let outUrl = exit;
-            if (out.domain) outUrl = outUrl.replace(/:?(?:bsky\.app)/g, out.domain);
-            if (out.lang) outUrl = `${outUrl}/${out.lang}`
-
-            const msgEmb = await out.ch.send({ content: `> ## BSky: Nuevo [Post](${outUrl}) de @${out.usrName}` }).catch(() => null);
-            await wait(3_000);
-
-            if (msgEmb && msgEmb.embeds.length === 0) {
-                let freshMsg = await out.ch.messages.fetch(msgEmb.id).catch(() => null);
-                if (!freshMsg) continue;
-                if (freshMsg.embeds.length > 0) continue;
-
-                let embOk = false;
-                for (let att = 1; att <= 2; att++) {
-                    await freshMsg.edit({ content: "⏳" }).catch(() => { });
-                    await wait(2_000 * att);
-
-                    await freshMsg.edit({ content: `> ## BSky: Nuevo [Post](${outUrl}) de @${out.usrName}` }).catch(() => { });
-                    await wait(3_000 * att);
-
-                    freshMsg = await freshMsg.channel.messages.fetch(freshMsg.id).catch(() => null);
-
-                    if (!freshMsg) break;
-                    if (freshMsg.embeds.length > 0) { embOk = true; break }
-                }
-
-                if (freshMsg && !embOk) {
-                    freshMsg.delete().catch(() => { })
-                    const lasTry = await out.ch.send({ content: `> ## BSky: Nuevo [Post](${outUrl}) de @${out.usrName}` }).catch(() => { });
-                    await wait(3_500)
-                    if (lasTry && lasTry.embeds.length === 0) {
-                        await lasTry.edit({ content: `> ## BSky: Nuevo [Post](${exit}) de @${out.usrName} \n> ***No genero embed, devuelto link original***` }).catch(() => { });
-                    }
-                }
-            }
+            const linTL = out.lang ? `${exit}/${out.lang}` : exit;
+            await outBGprocess({ orgLink: exit, newLink: linTL, sujeto: out.usrName, ch: out.ch, service: "bsky.app", guild: out.guild, title: "post" }).catch((e: any) => { error(`Fallo en el envio del post Bsky. ${e.message}`, "BG.bskySend") });;
+            await wait(100);
         }
 
         await updateBskyLastPost({ guild_id: out.guild, user_id: out.usrID, post_id: out.lastPosID });
