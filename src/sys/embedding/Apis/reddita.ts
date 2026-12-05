@@ -3,13 +3,18 @@ import { ButtonBuilder, ButtonStyle, ContainerBuilder, GuildTextBasedChannel, Me
 import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import { callExtractor } from "./_engineMeltApis";
 import emojis from '../../../../adds/otros/emojis.json'
+import urlStatusManager from "../domainChecker";
 
 // ================================= APi: Reddit Meltrys ================================= //
 
 export class redditMeltrys implements ApiHandler {
     name = "redditMeltrys";
 
-    isAvailable(): boolean { return true; }
+    isAvailable(): boolean {
+        const tst = urlStatusManager.getActiveUrl("MelApi");
+        return !!tst;
+    }
+
     isDomain(domain: string): boolean { return /(^|:\/\/|\.)reddit.com/.test(domain); }
     async guildChk(domain: string, guildConfigs: Map<string, any>): Promise<boolean> {
         if (!domain) return false;

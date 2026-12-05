@@ -4,13 +4,18 @@ import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import { error } from "../../logging";
 import emojis from '../../../../adds/otros/emojis.json'
 import { callExtractor } from "./_engineMeltApis";
+import urlStatusManager from "../domainChecker";
 
 // ================================= APi: xTwitter Meltrys ================================= //
 
 export class xTwitterCustom implements ApiHandler {
     name = "xTwitterMeltrys";
 
-    isAvailable(): boolean { return true; }
+    isAvailable(): boolean {
+        const tst = urlStatusManager.getActiveUrl("MelApi");
+        return !!tst;
+    }
+
     isDomain(domain: string): boolean { return /(^|:\/\/|\.)(x|twitter)\.com/.test(domain); }
     async guildChk(domain: string, guildConfigs: Map<string, any>): Promise<boolean> {
         if (!domain) return false;

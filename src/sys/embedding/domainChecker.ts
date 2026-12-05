@@ -60,9 +60,11 @@ export async function startListDomains(): Promise<boolean> {
         for (const emb of List) {
             embedingList[emb.site] = emb.domains;
         };
+        embedingList["MelApi"] = process.env.MELT_API_URL || "http://127.0.0.1:3000";
         ApiList();
         return true;
     } catch (e) { error(`Error al obtener la lista de dominios: ${e}`, "embedingService"); return false }
+
 }
 
 // ======== BD ======== //
@@ -130,10 +132,9 @@ class UrlStatusManager {
     }
 
     private async runChecks() {
-        const targets = [
-            ...rMetaList.map(map => ({ name: map.name, dbKey: map.dbKey })),
-            { name: "Api", dbKey: "Api" }
-        ];
+        const targets = Object.keys(embedingList)
+            .filter((x) => !x.includes("API_SFW") && !x.includes("API_NSFW"))
+            .map((x) => ({ name: x, dbKey: x }));
 
         for (const meta of targets) {
             const rawString = embedingList[meta.dbKey];
@@ -146,18 +147,13 @@ class UrlStatusManager {
             if (this.isPining.get(meta.dbKey)) continue;
 
             const embSites = rawString.split('|').map(url => url.trim()).filter(url => url.length > 0);
-            if (embSites.length === 0) continue;
-
-            const dft = embSites[embSites.length - 1];
-            const candidates = embSites.slice(0, -1);
-
-            if (candidates.length === 0) {
-                this.activeUrls.set(meta.dbKey, dft);
+            if (embSites.length === 0) {
+                this.activeUrls.delete(meta.dbKey);
                 continue;
             }
 
             let foundWorking = false;
-            for (const domain of candidates) {
+            for (const domain of embSites) {
                 const isUp = await this.checkDomain(domain);
                 if (isUp) {
                     const actualDom = this.activeUrls.get(meta.dbKey) ?? `"Sin dominio"`;
@@ -171,11 +167,11 @@ class UrlStatusManager {
             }
 
             if (!foundWorking) {
-                error(`⚠️ [${meta.name}]: Todos los alternos caídos. Usando default (${dft}) e iniciando pings.`);
-                this.activeUrls.set(meta.dbKey, dft);
+                error(`⚠️ [${meta.name}]: Todos los sitios embed caídos, CLAVE BORRADA!!`);
+                this.activeUrls.delete(meta.dbKey);
                 this.isPining.set(meta.dbKey, true);
                 // ping constante para rapida deteccion de up
-                this.fallDomaind({ domains: candidates, key: meta.dbKey })
+                this.fallDomaind({ domains: embSites, key: meta.dbKey })
                     .catch((e) => { error(`[${meta.name}] Error en ping continuo | ${e.message}`); })
                     .finally(() => { this.isPining.delete(meta.dbKey); });
             }
