@@ -12,11 +12,11 @@ async function start() {
 
     const token = process.env.DISCORD_BOT_TOKEN;
     const ownerId = process.env.HOST_DISCORD_USER_ID;
-    
+
     if (!token) {
         error("❌ Falta Token en \"DISCORD_BOT_TOKEN=\", checa tu archivo .env o docker-compose > environment:", "startup");
         process.exit(1);
-    } else if (!ownerId)  {
+    } else if (!ownerId) {
         error("❌ Falta ID de dueño en \"HOST_DISCORD_USER_ID=\", checa tu archivo .env o docker-compose > environment:", "startup");
         process.exit(1);
     }
@@ -27,7 +27,7 @@ async function start() {
         await testClient.login(token);
         const owner = await testClient.users.fetch(ownerId);
         await testClient.destroy();
-        info(`✅ Token e Id válidos | 🆔 OwnerName: ${owner.username}`, "startup") 
+        info(`✅ Token e Id válidos | 🆔 OwnerName: ${owner.username}`, "startup")
 
     } catch (err: unknown) {
         const errMessage = err instanceof Error ? err.message : String(err);
@@ -45,7 +45,7 @@ async function start() {
         process.exit(1);
     }
 
-    info(`🚀 Iniciando bot en modo: ${environmentMode}`, "startup");   
+    info(`🚀 Iniciando bot en modo: ${environmentMode}`, "startup");
     const manager = new ShardingManager("./comp/sys/core.js", {
         token: token,
     });

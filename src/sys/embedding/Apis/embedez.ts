@@ -7,9 +7,7 @@ import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 export class apiEmbedez implements ApiHandler {
     name = "Embedez";
 
-    isAvailable(): boolean {
-        return urlStatusManager.getActiveUrl("Api") ? true : false;
-    }
+    isAvailable(): boolean { return urlStatusManager.getActiveUrl("Api") ? true : false; }
 
     isDomain(domain: string): boolean {
         if (!domain) return false;

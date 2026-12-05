@@ -138,7 +138,6 @@ class UrlStatusManager {
 
         for (const meta of targets) {
             const rawString = embedingList[meta.dbKey];
-
             if (!rawString) {
                 this.activeUrls.delete(meta.dbKey);
                 continue;

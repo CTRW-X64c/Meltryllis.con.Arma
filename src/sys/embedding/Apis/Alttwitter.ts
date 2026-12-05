@@ -11,9 +11,7 @@ import urlStatusManager from "../domainChecker";
 export class xTwitterCustom implements ApiHandler {
     name = "xTwitterMeltrys";
 
-    isAvailable(): boolean {
-        return urlStatusManager.getActiveUrl("MelApi") ? true : false;
-    }
+    isAvailable(): boolean { return urlStatusManager.getActiveUrl("MelApi") ? true : false; }
 
     isDomain(domain: string): boolean { return /(^|:\/\/|\.)(x|twitter)\.com/.test(domain); }
     async guildChk(domain: string, guildConfigs: Map<string, any>): Promise<boolean> {

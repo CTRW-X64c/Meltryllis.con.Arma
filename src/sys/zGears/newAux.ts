@@ -79,37 +79,37 @@ export async function outBGprocess(dta: inBG) {
         if (proccess) {
             if (proccess.fix) {
                 const isNSFW = dta.nsfw ? `> ## Nuevo ||[${dta.title}](${proccess.fix})|| de @${dta.sujeto}` : `> ## Nuevo [${dta.title}](${proccess.fix}) de @${dta.sujeto}`
-                const msgEmb = await dta.ch.send({ content: isNSFW }).catch(() => null);
+                const msgEmb = await dta.ch.send({ content: isNSFW }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB| Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
                 await wait(3_000);
 
                 if (msgEmb && msgEmb.embeds.length === 0) {
-                    let freshMsg = dta.ch.messages.cache.get(msgEmb.id) ?? await dta.ch.messages.fetch(msgEmb.id).catch(() => null);
+                    let freshMsg = dta.ch.messages.cache.get(msgEmb.id) ?? await dta.ch.messages.fetch(msgEmb.id).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
                     if (!freshMsg) return;
                     if (freshMsg.embeds.length > 0) return;
 
                     let embOk = false;
                     for (let att = 1; att <= 3; att++) {
-                        await freshMsg.edit({ content: "⏳" }).catch(() => null);
+                        await freshMsg.edit({ content: "⏳" }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
                         await wait(2_000 * att);
 
-                        await freshMsg.edit({ content: isNSFW }).catch(() => null);
+                        await freshMsg.edit({ content: isNSFW }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
                         await wait(3_000 * att);
 
-                        freshMsg = await freshMsg.channel.messages.fetch(freshMsg.id).catch(() => null);
+                        freshMsg = await freshMsg.channel.messages.fetch(freshMsg.id).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
 
                         if (!freshMsg) break;
                         if (freshMsg.embeds.length > 0) { embOk = true; break }
                     }
 
-                    if (freshMsg && !embOk) { await freshMsg.edit({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo embeding, mandando link original!\`` }).catch(() => null); }
+                    if (freshMsg && !embOk) { await freshMsg.edit({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo embeding, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null }); }
                 }
 
             } else if (proccess.pack) {
-                const sMSg = await dta.ch.send({ components: proccess.pack.components, files: proccess.pack.files, flags: MessageFlags.IsComponentsV2 })
-                if (!sMSg) await dta.ch.send({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo Meltrys.Api, mandando link original!\`` })
-            }
+                const sMSg = await dta.ch.send({ components: proccess.pack.components, files: proccess.pack.files, flags: MessageFlags.IsComponentsV2 }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+                if (!sMSg) await dta.ch.send({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo Meltrys.Api, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+            };
 
-        } else { await dta.ch.send({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo al procesar link, mandando link original!\`` }) }
+        } else { await dta.ch.send({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo al procesar link, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO RAW | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null }); }
 
     } catch (e: any) { error(`[BG-SENDER]: Fallo el envio del mensaje. ERROR: ${e.message} SERVICIO: ${dta.service}`, "NEW-AUXILIAR") }
 }

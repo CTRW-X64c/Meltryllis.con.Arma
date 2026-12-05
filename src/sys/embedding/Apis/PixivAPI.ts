@@ -10,9 +10,7 @@ import urlStatusManager from "../domainChecker";
 export class apiPixivCustom implements ApiHandler {
     name = "PixivMeltrys";
 
-    isAvailable(): boolean {
-        return urlStatusManager.getActiveUrl("MelApi") ? true : false;
-    }
+    isAvailable(): boolean { return urlStatusManager.getActiveUrl("MelApi") ? true : false; }
 
     isDomain(domain: string): boolean { return /(^|:\/\/|\.)pixiv\.net/.test(domain); }
     async guildChk(domain: string, guildConfigs: Map<string, any>): Promise<boolean> {

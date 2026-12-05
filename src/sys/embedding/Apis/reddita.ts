@@ -10,9 +10,7 @@ import urlStatusManager from "../domainChecker";
 export class redditMeltrys implements ApiHandler {
     name = "redditMeltrys";
 
-    isAvailable(): boolean {
-        return urlStatusManager.getActiveUrl("MelApi") ? true : false;
-    }
+    isAvailable(): boolean { return urlStatusManager.getActiveUrl("MelApi") ? true : false; }
 
     isDomain(domain: string): boolean { return /(^|:\/\/|\.)reddit.com/.test(domain); }
     async guildChk(domain: string, guildConfigs: Map<string, any>): Promise<boolean> {
