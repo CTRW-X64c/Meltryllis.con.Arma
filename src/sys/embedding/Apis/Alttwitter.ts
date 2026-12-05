@@ -12,8 +12,7 @@ export class xTwitterCustom implements ApiHandler {
     name = "xTwitterMeltrys";
 
     isAvailable(): boolean {
-        const tst = urlStatusManager.getActiveUrl("MelApi");
-        return !!tst;
+        return urlStatusManager.getActiveUrl("MelApi") ? true : false;
     }
 
     isDomain(domain: string): boolean { return /(^|:\/\/|\.)(x|twitter)\.com/.test(domain); }

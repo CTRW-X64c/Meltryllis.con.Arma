@@ -11,8 +11,7 @@ export class apiPixivCustom implements ApiHandler {
     name = "PixivMeltrys";
 
     isAvailable(): boolean {
-        const tst = urlStatusManager.getActiveUrl("MelApi");
-        return !!tst;
+        return urlStatusManager.getActiveUrl("MelApi") ? true : false;
     }
 
     isDomain(domain: string): boolean { return /(^|:\/\/|\.)pixiv\.net/.test(domain); }

@@ -8,8 +8,7 @@ export class apiEmbedez implements ApiHandler {
     name = "Embedez";
 
     isAvailable(): boolean {
-        const apiUrl = urlStatusManager.getActiveUrl("Api");
-        return apiUrl !== null && apiUrl.includes("embedez.com");
+        return urlStatusManager.getActiveUrl("Api") ? true : false;
     }
 
     isDomain(domain: string): boolean {

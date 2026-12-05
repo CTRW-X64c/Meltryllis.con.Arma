@@ -11,8 +11,7 @@ export class redditMeltrys implements ApiHandler {
     name = "redditMeltrys";
 
     isAvailable(): boolean {
-        const tst = urlStatusManager.getActiveUrl("MelApi");
-        return !!tst;
+        return urlStatusManager.getActiveUrl("MelApi") ? true : false;
     }
 
     isDomain(domain: string): boolean { return /(^|:\/\/|\.)reddit.com/.test(domain); }
