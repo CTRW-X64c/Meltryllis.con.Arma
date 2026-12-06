@@ -3,6 +3,7 @@ import i18next from "i18next";
 import { notifyKC, notifyType } from "../../bgProcess/KanCron";
 import { maint, updateKCmant } from "../DB-Engine/links/KancolleBD";
 import { debug, error } from "../logging";
+import { getDtaApi } from "./_engineMeltApis"
 import emj from '../../../adds/otros/emojis.json'
 
 // ========================================================= fetchMaint ========================================================= //
@@ -544,17 +545,6 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
 };
 
 // =========================================================== CALLDATAS =========================================================== //
-const EXTRACTOR_URL = process.env.MELT_API_URL || "http://127.0.0.1:3000";
-export async function getDtaApi<Int>(aGet: string) {
-    const callAPI = await fetch(`${EXTRACTOR_URL}/${aGet}`)
-    if (!callAPI) return null
-
-    const processDta = await callAPI.json() as Int
-    if (!processDta) return null
-
-    return processDta
-}
-
 interface senka { num: number, name: string, updatedIn: string, nameJP: string, isUpdate: boolean, top1: number, top5: number, top20: number, top100: number, top500: number }
 interface bonodere {
     number: number, nameJP: string, nameEN: string, update: boolean,

@@ -1,8 +1,9 @@
 import { AttachmentBuilder } from "discord.js";
-import { error } from "../../logging";
+import { error } from "../logging";
 
 const EXTRACTOR_URL = process.env.MELT_API_URL || "http://127.0.0.1:3000";
 
+// ========================================= POST API FILES ========================================= //
 export interface FileKey { key: string; name: string; }
 export interface ExtractorResult<T> {
     ok: boolean;
@@ -59,4 +60,27 @@ export async function callExtractor<T>(endpoint: string, body: Record<string, un
         if (err.name !== "AbortError") { error(`[ExtractorClient] Fallo llamando a ${endpoint}: ${err.message}`); }
         return { ok: false, data: null, files: [] };
     } finally { clearTimeout(timer); }
+}
+
+// ========================================= POST API JSON ========================================= //
+export async function callPost<int>(dta: { id: Record<string, unknown>, terminal: string }) {
+    const res = await fetch(`${EXTRACTOR_URL}/${dta.terminal}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dta.id),
+    });
+
+    const out = await res.json() as int;
+    return out;
+}
+
+// ========================================= GET API JSON ========================================= //
+export async function getDtaApi<Int>(aGet: string) {
+    const callAPI = await fetch(`${EXTRACTOR_URL}/${aGet}`)
+    if (!callAPI) return null
+
+    const processDta = await callAPI.json() as Int
+    if (!processDta) return null
+
+    return processDta
 }

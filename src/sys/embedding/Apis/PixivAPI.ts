@@ -3,7 +3,7 @@ import { MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, Contain
 import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import { error } from "../../logging";
 import emojis from '../../../../adds/otros/emojis.json'
-import { callExtractor } from "./_engineMeltApis";
+import { callExtractor } from "../../zGears/_engineMeltApis";
 import urlStatusManager from "../domainChecker";
 
 // ================================= APi: Pixiv Meltrys ================================= //

@@ -4,7 +4,8 @@ import i18next from 'i18next';
 import { hasPermission } from '../../sys/zGears/mPermission';
 import { debug, error } from '../../sys/logging';
 import { checkCooldown, masterPerm, msgDeleter, startCooldown } from '../../sys/zGears/auxiliares';
-import { allLefts, mantDates, turnDate, JSTtoUTC, getNowJST, rankInt, getDtaApi } from '../../sys/zGears/kc_aux'
+import { allLefts, mantDates, turnDate, JSTtoUTC, getNowJST, rankInt } from '../../sys/zGears/kc_aux'
+import { getDtaApi } from "../../sys/zGears/_engineMeltApis"
 import { maint } from '../../sys/DB-Engine/links/KancolleBD'
 import emj from '../../../adds/otros/emojis.json'
 

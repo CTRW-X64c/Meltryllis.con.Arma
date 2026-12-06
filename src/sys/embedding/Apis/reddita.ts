@@ -1,7 +1,7 @@
 // src/sys/embedding/Apis/reddita.ts
 import { ButtonBuilder, ButtonStyle, ContainerBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGalleryItemBuilder, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder } from "discord.js";
 import { ApiHandler, inParam, outResult } from "../embedingSwitch"
-import { callExtractor } from "./_engineMeltApis";
+import { callExtractor } from "../../zGears/_engineMeltApis";
 import emojis from '../../../../adds/otros/emojis.json'
 import urlStatusManager from "../domainChecker";
 
