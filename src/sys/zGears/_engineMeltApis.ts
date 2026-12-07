@@ -21,9 +21,9 @@ export async function callExtractor<T>(endpoint: string, body: Record<string, un
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
             signal: controller.signal,
-        });
+        }).catch(() => null);
 
-        if (!res.ok) return { ok: false, data: null, files: [] };
+        if (!res || !res.ok) return { ok: false, data: null, files: [] };
 
         const ct = res.headers.get("content-type") ?? "";
 
@@ -63,24 +63,36 @@ export async function callExtractor<T>(endpoint: string, body: Record<string, un
 }
 
 // ========================================= POST API JSON ========================================= //
-export async function callPost<int>(dta: { id: Record<string, unknown>, terminal: string }) {
+export async function callPost<int>(dta: { set: Record<string, unknown>, terminal: string }) {
     const res = await fetch(`${EXTRACTOR_URL}/${dta.terminal}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(dta.id),
-    });
+        body: JSON.stringify(dta.set),
+    }).catch(() => null);
+    if (!res || !res.ok) return null;
 
-    const out = await res.json() as int;
+    const out = await res.json().catch(() => null) as int;
+    if (!out) return null;
+
     return out;
 }
 
 // ========================================= GET API JSON ========================================= //
 export async function getDtaApi<Int>(aGet: string) {
-    const callAPI = await fetch(`${EXTRACTOR_URL}/${aGet}`)
-    if (!callAPI) return null
+    const callAPI = await fetch(`${EXTRACTOR_URL}/${aGet}`).catch(() => null)
+    if (!callAPI || !callAPI.ok) return null
 
-    const processDta = await callAPI.json() as Int
+    const processDta = await callAPI.json().catch(() => null) as Int
     if (!processDta) return null
 
     return processDta
+}
+
+
+// ========================================= Interfaces compatidas ========================================= //
+export interface redditBG {
+    isOk: boolean,
+    reason?: string,
+    listPost?: { link: string, user: string, isNsfw: boolean, hint: string }[],
+    lastPost?: string[]
 }
