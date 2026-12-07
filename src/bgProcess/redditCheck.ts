@@ -47,13 +47,14 @@ async function processSingleFeed(client: Client, feed: RedditFeed) {
         return;
     } else { ch = chkSout.canale as GuildTextBasedChannel };
 
-    const getPost = await callPost<redditBG>({ set: { link: feed.subreddit_url }, terminal: "reddit_follow" }).catch(() => { error(`[Reddit Checker]: Fallo el recuperar links de API`); return null });
+    const lastoPosto = feed.last_post_id ?? undefined;
+    const getPost = await callPost<redditBG>({ set: { link: feed.subreddit_url, last: lastoPosto }, terminal: "reddit_follow" }).catch(() => { error(`[Reddit Checker]: Fallo el recuperar links de API`); return null });
     if (!getPost) return;
 
     if (!getPost.isOk && getPost.reason) {
         const removed = await removeRedditFeed(feed.guild_id, feed.subreddit_name).catch(() => false);
         if (!removed) error(`[Reddit Checker]: Fallo al remover ${feed.subreddit_name} del server ${feed.guild_id}`);
-        else await ch.send(`[Reddit] El subreddit/user **${feed.subreddit_name}** fue eliminado del /reddit follow; RAZON: ${getPost.reason}`).catch((e) => { error(`[Reddit Checker]: Fallo el aviso de remocion del ${feed.subreddit_name} del servidor ${feed.guild_id} ERROR: ${e}`, "RedditCheck"); return null });
+        else await ch.send(`[Reddit] El subreddit/user **${feed.subreddit_name}** fue eliminado de /reddit follow. \nRAZON: ${getPost.reason}`).catch((e) => { error(`[Reddit Checker]: Fallo el aviso de remocion del ${feed.subreddit_name} del servidor ${feed.guild_id} ERROR: ${e}`, "RedditCheck"); return null });
         return;
     }
 
@@ -69,9 +70,5 @@ async function processSingleFeed(client: Client, feed: RedditFeed) {
         await wait(1_500);
     }
 
-    const lastPostId = feed.last_post_id?.split("#") || [];
-    const newLastIds = Array.from(new Set([...getPost.lastPost, ...lastPostId])).slice(0, 5).filter(Boolean);
-    const latestPostId = newLastIds.length ? newLastIds.join('#') : 'NoLastPost';
-
-    await updateRedditFeedLastPost(feed.id, latestPostId, feed.guild_id).catch(() => null);
+    await updateRedditFeedLastPost(feed.id, getPost.lastPost, feed.guild_id).catch(() => null);
 }

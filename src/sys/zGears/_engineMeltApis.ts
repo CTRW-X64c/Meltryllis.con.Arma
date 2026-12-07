@@ -93,6 +93,6 @@ export async function getDtaApi<Int>(aGet: string) {
 export interface redditBG {
     isOk: boolean,
     reason?: string,
-    listPost?: { link: string, user: string, isNsfw: boolean, hint: string }[],
-    lastPost?: string[]
+    listPost?: { link: string, user: string, isNsfw: boolean, clave: string, hint: string }[],
+    lastPost?: string
 }
