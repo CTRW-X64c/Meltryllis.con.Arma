@@ -78,7 +78,7 @@ export async function outBGprocess(dta: inBG) {
         const proccess = await urlProcess({ oURL: dta.newLink, domain: dta.service, intCall: true, gConf, remp, guild: dta.guild, isSpoiler: dta.nsfw })
         if (proccess.ok) {
             if (proccess.fix) {
-                const isNSFW = dta.nsfw ? `> ## Nuevo ||[${dta.title}](${proccess.fix})|| de ${dta.sujeto}` : `> ## Nuevo [${dta.title}](${proccess.fix}) de ${dta.sujeto}`
+                const isNSFW = dta.nsfw ? `> ## ||[Nuevo](${proccess.fix})|| ${dta.title} de ${dta.sujeto}` : `> ## [Nuevo](${proccess.fix}) ${dta.title} de ${dta.sujeto}`
                 const msgEmb = await dta.ch.send({ content: isNSFW }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB| Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
                 await wait(3_000);
 
@@ -101,15 +101,15 @@ export async function outBGprocess(dta: inBG) {
                         if (freshMsg.embeds.length > 0) { embOk = true; break }
                     }
 
-                    if (freshMsg && !embOk) { await freshMsg.edit({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo embeding, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null }); }
+                    if (freshMsg && !embOk) { await freshMsg.edit({ content: `> ## [Nuevo](${dta.orgLink}) ${dta.title} de @${dta.sujeto} \n \`Fallo embeding, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null }); }
                 }
 
             } else if (proccess.pack) {
                 const sMSg = await dta.ch.send({ components: proccess.pack.components, files: proccess.pack.files, flags: MessageFlags.IsComponentsV2 }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
-                if (!sMSg) await dta.ch.send({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo Meltrys.Api, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
+                if (!sMSg) await dta.ch.send({ content: `> ## [Nuevo](${dta.orgLink}) ${dta.title} de @${dta.sujeto} \n \`Fallo Meltrys.Api, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO MELTRYS | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
             };
 
-        } else { await dta.ch.send({ content: `> ## Nuevo [${dta.title}](${dta.orgLink}) de @${dta.sujeto} \n \`Fallo al procesar link, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO RAW | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null }); }
+        } else { await dta.ch.send({ content: `> ## [Nuevo](${dta.orgLink}) ${dta.title} de @${dta.sujeto} \n \`Fallo al procesar link, mandando link original!\`` }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO RAW | Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null }); }
 
     } catch (e: any) { error(`[BG-SENDER]: Fallo el envio del mensaje. ERROR: ${e.message} SERVICIO: ${dta.service}`, "NEW-AUXILIAR") }
 }

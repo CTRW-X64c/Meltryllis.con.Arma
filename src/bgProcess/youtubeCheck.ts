@@ -9,8 +9,11 @@ import { callPost } from '../sys/zGears/_engineMeltApis';
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const ytRun = "YOUTUBE"
 
+// Kaches
 const chKache = new Map<string, GuildTextBasedChannel>();
+const fastResponse = new Map<string, YT4API>();
 const isRunning = new Map<string, boolean>();
+
 // Inicializador de timer y espera al inicio.
 export async function startYoutubeService(client: Client) {
   if (isRunning.has(ytRun)) return;
@@ -29,9 +32,11 @@ export async function startYoutubeService(client: Client) {
   finally {
     isRunning.delete(ytRun);
     chKache.clear();
+    fastResponse.clear();
   }
 }
 
+// SendPost
 async function sender(dta: { client: Client, follow: YouTubeFeed[] }) {
   for (const follow of dta.follow) {
     let ch: GuildTextBasedChannel;
@@ -49,14 +54,19 @@ async function sender(dta: { client: Client, follow: YouTubeFeed[] }) {
       };
     } else { ch = wCh };
 
-    const ydDta = await callPost<YT4API>({ set: { link: follow.rss_url, last: follow.last_video_id }, terminal: "youtube" }).catch(() => null);
-    if (!ydDta) continue;
+    let ydDta: YT4API | null = null;
+    const followKche = fastResponse.get(follow.youtube_channel_id);
+    if (!followKche) {
+      ydDta = await callPost<YT4API>({ set: { link: follow.rss_url, last: follow.last_video_id }, terminal: "youtube" }).catch(() => null);
+      if (!ydDta) continue;
+      else fastResponse.set(follow.youtube_channel_id, ydDta);
+    } else { ydDta = followKche };
 
     const vList = ydDta.videosList.reverse();
     if (vList.length === 0) continue;
 
     for (const post of vList) {
-      await outBGprocess({ orgLink: post.isURL, newLink: post.isURL, sujeto: ydDta.nameChannel, ch, service: "youtube.comm", guild: follow.guild_id, title: post.titulo })
+      await outBGprocess({ orgLink: post.isURL, newLink: post.isURL, sujeto: ydDta.nameChannel, ch, service: "youtube.comm", guild: follow.guild_id, title: `Video: ${post.titulo}` })
         .catch((e) => { error(`Error al publicar video de Youtube ${follow.id}: ${e}`, "YoutubeRSSCheck"); return false });
     };
 
