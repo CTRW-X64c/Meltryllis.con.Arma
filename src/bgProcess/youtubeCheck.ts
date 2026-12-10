@@ -1,72 +1,56 @@
 // src/client/coreCommands/youtubeCheck.ts
 import { error, debug } from '../sys/logging';
-import { getYouTubeFeeds, removeYouTubeFeed, updateYouTubeFeedLastVideo } from '../sys/DB-Engine/links/Youtube';
+import { getYouTubeFeeds, removeYouTubeFeed, updateYouTubeFeedLastVideo, YouTubeFeed } from '../sys/DB-Engine/links/Youtube';
 import { Client, GuildTextBasedChannel } from 'discord.js';
 import { outBGprocess } from '../sys/zGears/newAux';
 import { stillOn } from '../sys/zGears/auxiliares';
 import { callPost } from '../sys/zGears/_engineMeltApis';
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-class YTRssService {
-  private client: Client;
-  private isChecking: boolean = false;
+const ytRun = "YOUTUBE"
 
-  constructor(client: Client) { this.client = client; }
+// Inicializador de timer y espera al inicio.
+const isRunning = new Map<string, boolean>()
+export async function startYoutubeService(client: Client) {
+  isRunning.set(ytRun, true)
+  try {
+    const allGuilds = Array.from(client.guilds.cache.values());
+    for (const guild of allGuilds) {
+      const follow = await getYouTubeFeeds(guild.id).catch(() => null);
+      if (!follow || !follow.length) continue;
 
-  async checkAllFeeds(): Promise<void> {
-    if (this.isChecking) {
-      debug('Revisando Youtube RSS');
-      return;
+      await sender({ client, follow })
     }
-
-    this.isChecking = true;
-
-    try {
-      const guilds = Array.from(this.client.guilds.cache.values());
-      for (const guild of guilds) {
-        try { await this.checkGuildFeeds(guild.id); }
-        catch (err) { error(`Erro al checar el Feed en el gremio "${guild.name}": ${err}`); }
-      }
-    } finally { this.isChecking = false; }
-  }
-
-  private async checkGuildFeeds(guildId: string): Promise<void> {
-    try {
-      const feeds = await getYouTubeFeeds(guildId);
-      for (const feed of feeds) {
-        let channel: GuildTextBasedChannel;
-
-        const chkSout = await stillOn({ cli: this.client, chkChID: feed.channel_id, chkGuiId: feed.guild_id });
-        if (!chkSout.ok) {
-          if (chkSout.erase) { await removeYouTubeFeed(feed.guild_id, feed.youtube_channel_name).catch((ex: any) => { error(`Error al borrar el feed ${feed.id}: ${ex}`, "YoutubeRSSCheck") }) }
-          debug(`${chkSout.msg}`, "YoutubeRSSCheck");
-          return;
-        } else { channel = chkSout.canale as GuildTextBasedChannel; };
-
-        const delay = Math.floor(Math.random() * 4000) + 3000;
-        await wait(delay);
-
-        const ydDta = await callPost<YT4API>({ set: { link: feed.rss_url, last: feed.last_video_id }, terminal: "youtube" }).catch(() => null);
-        if (!ydDta) return;
-
-        const ytList = ydDta.videosList.reverse();
-        if (ytList.length === 0) return;
-
-        for (const post of ytList) {
-          await outBGprocess({ orgLink: post.isURL, newLink: post.isURL, sujeto: ydDta.nameChannel, ch: channel, service: "youtube.comm", guild: feed.guild_id, title: post.titulo })
-            .catch((e) => { error(`Error al publicar video de Youtube ${feed.id}: ${e}`, "YoutubeRSSCheck"); return null });
-        };
-
-        await updateYouTubeFeedLastVideo(feed.id, ydDta.lastIDs, feed.guild_id);
-      }
-    } catch (e: any) { error(`Error en loop YoutubeRSS: ${e.message}`); }
-  }
+  } catch (e: any) { debug(`Youtube init Error ${e.message}`) }
+  finally { isRunning.delete(ytRun) }
 }
 
-// Inicializador de timer y espera al inicio. 
-export function startYoutubeService(client: Client): void {
-  const rssYT = new YTRssService(client);
-  rssYT.checkAllFeeds().catch(err => { error(`[Youtube Checker]: Error al inciar, Error: ${err} `) });
+async function sender(dta: { client: Client, follow: YouTubeFeed[] }) {
+  for (const follow of dta.follow) {
+    let channel: GuildTextBasedChannel;
+
+    const chkSout = await stillOn({ cli: dta.client, chkChID: follow.channel_id, chkGuiId: follow.guild_id });
+    if (!chkSout.ok) {
+      if (chkSout.erase) { await removeYouTubeFeed(follow.guild_id, follow.youtube_channel_name).catch((ex: any) => { error(`Error al borrar el feed ${follow.id}: ${ex}`, "YoutubeRSSCheck") }) }
+      debug(`${chkSout.msg}`, "YoutubeRSSCheck");
+      continue;
+    } else { channel = chkSout.canale as GuildTextBasedChannel; };
+
+    const ydDta = await callPost<YT4API>({ set: { link: follow.rss_url, last: follow.last_video_id }, terminal: "youtube" }).catch(() => null);
+    if (!ydDta) continue;
+
+    const vList = ydDta.videosList.reverse();
+    if (vList.length === 0) continue;
+
+    for (const post of vList) {
+      await outBGprocess({ orgLink: post.isURL, newLink: post.isURL, sujeto: ydDta.nameChannel, ch: channel, service: "youtube.comm", guild: follow.guild_id, title: post.titulo })
+        .catch((e) => { error(`Error al publicar video de Youtube ${follow.id}: ${e}`, "YoutubeRSSCheck"); return false });
+    };
+
+    await updateYouTubeFeedLastVideo(follow.id, ydDta.lastIDs, follow.guild_id);
+
+    await wait(2_000);
+  }
 }
 
 export interface YT4API {
