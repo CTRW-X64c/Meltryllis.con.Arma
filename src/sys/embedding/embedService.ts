@@ -57,7 +57,7 @@ export default function startEmbedService(client: Client): void {
             try {
                 const urlObject = new URL(originalUrl);
                 domainSite = urlObject.hostname.replace('www.', '');
-            } catch (err) { debug(`URL Invalida: ${originalUrl}`, "Events.MessageCreate"); continue }
+            } catch (err) { debug(`[EMB SYSTEM]: URL Invalida: ${originalUrl}`, "Events.MessageCreate"); continue }
 
             const apiResult = await urlProcess({ oURL: originalUrl, domain: domainSite, guild: gld.id, gConf: gConfigs, remp: rmpLocal, msg: message, isSpoiler: item.isSpoiler });
             if (apiResult.ok) {
@@ -70,8 +70,15 @@ export default function startEmbedService(client: Client): void {
             }
         }
 
-        if (iFix.length > 0) { post(message, iFix, message.author.id); embeRemove(message) };
-        if (iPack.length > 0) { sPost(message, iPack, message.author.id); embeRemove(message) };
+        if (iFix.length > 0) {
+            post(message, iFix, message.author.id).catch((e: any) => { error(`[EMB SYSTEM]: Post Error: ${e.message}`); return null });
+            embeRemove(message).catch(() => null)
+        };
+
+        if (iPack.length > 0) {
+            sPost(message, iPack, message.author.id).catch((e: any) => { error(`[EMB SYSTEM]: sPost Error: ${e.message}`); return null });
+            embeRemove(message).catch(() => null)
+        };
     });
 };
 
@@ -90,10 +97,9 @@ async function sPost(msg: Message, dta: itemsPack[], autorId: string) {
                     await msg.reply({ embeds: post.embeds, files: post.files, components: post.components, allowedMentions: { repliedUser: false }, flags });
                 if (sntMsg) deleteMSG(sntMsg, autorId);
             }
-        } catch (err) {
-            const errMsg = (err as Error).message;
-            if (!errMsg.includes("Missing Access") && !errMsg.includes("Missing Permissions")) {
-                error(`Error en sPost grupo: ${errMsg}, Guild: ${msg.guild?.name}`, "EmbedService");
+        } catch (e: any) {
+            if (!e.message.includes("Missing Access") && !e.message.includes("Missing Permissions")) {
+                error(`[EMB SYSTEM]: Error en sPost grupo: ${e.message}, Guild: ${msg.guild?.name}`, "EmbedService");
                 break;
             }
         }
@@ -113,10 +119,9 @@ async function post(msg: Message, replacedUrls: string[], autorId: string) {
         let sentMsg: Message;
         try {
             sentMsg = await msg.reply({ content: content, allowedMentions: { repliedUser: false } });
-        } catch (err) {
-            const errMsg = (err as Error).message;
-            if (!errMsg.includes("Missing Access") && !errMsg.includes("Missing Permissions")) {
-                error(`Error al enviar embed inicial: ${errMsg}, Guild: ${msg.guild?.name}`, "EmbedService");
+        } catch (e: any) {
+            if (!e.message.includes("Missing Access") && !e.message.includes("Missing Permissions")) {
+                error(`[EMB SYSTEM]: Error al enviar Post: ${e.message}, Guild: ${msg.guild?.name}`, "EmbedService");
             } return
         }
 

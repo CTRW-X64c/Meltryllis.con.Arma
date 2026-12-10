@@ -76,7 +76,7 @@ export async function outBGprocess(dta: inBG) {
 
     try {
         const proccess = await urlProcess({ oURL: dta.newLink, domain: dta.service, intCall: true, gConf, remp, guild: dta.guild, isSpoiler: dta.nsfw })
-        if (proccess) {
+        if (proccess.ok) {
             if (proccess.fix) {
                 const isNSFW = dta.nsfw ? `> ## Nuevo ||[${dta.title}](${proccess.fix})|| de ${dta.sujeto}` : `> ## Nuevo [${dta.title}](${proccess.fix}) de ${dta.sujeto}`
                 const msgEmb = await dta.ch.send({ content: isNSFW }).catch((e: any) => { error(`[BG-SENDER]: FALLO EN ENVIO EMB| Srv: ${dta.service} | Err: ${e.message}`, "NEW-AUXILIAR"); return null });
