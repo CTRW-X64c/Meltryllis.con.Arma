@@ -9,33 +9,45 @@ import { callPost } from '../sys/zGears/_engineMeltApis';
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const ytRun = "YOUTUBE"
 
-// Inicializador de timer y espera al inicio.
+const chKache = new Map<string, GuildTextBasedChannel>();
 const isRunning = new Map<string, boolean>();
+// Inicializador de timer y espera al inicio.
 export async function startYoutubeService(client: Client) {
   if (isRunning.has(ytRun)) return;
   try {
-    isRunning.set(ytRun, true)
+    isRunning.set(ytRun, true);
+
     const allGuilds = Array.from(client.guilds.cache.values());
     for (const guild of allGuilds) {
       const follow = await getYouTubeFeeds(guild.id).catch(() => null);
       if (!follow || !follow.length) continue;
 
       await sender({ client, follow })
-    }
+    };
+
   } catch (e: any) { debug(`Youtube init Error ${e.message}`) }
-  finally { isRunning.delete(ytRun) }
+  finally {
+    isRunning.delete(ytRun);
+    chKache.clear();
+  }
 }
 
 async function sender(dta: { client: Client, follow: YouTubeFeed[] }) {
   for (const follow of dta.follow) {
-    let channel: GuildTextBasedChannel;
+    let ch: GuildTextBasedChannel;
 
-    const chkSout = await stillOn({ cli: dta.client, chkChID: follow.channel_id, chkGuiId: follow.guild_id });
-    if (!chkSout.ok) {
-      if (chkSout.erase) { await removeYouTubeFeed(follow.guild_id, follow.youtube_channel_name).catch((ex: any) => { error(`Error al borrar el feed ${follow.id}: ${ex}`, "YoutubeRSSCheck") }) }
-      debug(`${chkSout.msg}`, "YoutubeRSSCheck");
-      continue;
-    } else { channel = chkSout.canale as GuildTextBasedChannel; };
+    const wCh = chKache.get(follow.channel_id);
+    if (!wCh) {
+      const chkSout = await stillOn({ cli: dta.client, chkChID: follow.channel_id, chkGuiId: follow.guild_id });
+      if (!chkSout.ok) {
+        if (chkSout.erase) { await removeYouTubeFeed(follow.guild_id, follow.youtube_channel_name).catch((ex: any) => { error(`Error al borrar el feed ${follow.id}: ${ex}`, "YoutubeRSSCheck") }) };
+        debug(`${chkSout.msg}`, "YoutubeRSSCheck");
+        continue;
+      } else {
+        ch = chkSout.canale as GuildTextBasedChannel;
+        chKache.set(follow.channel_id, ch);
+      };
+    } else { ch = wCh };
 
     const ydDta = await callPost<YT4API>({ set: { link: follow.rss_url, last: follow.last_video_id }, terminal: "youtube" }).catch(() => null);
     if (!ydDta) continue;
@@ -44,7 +56,7 @@ async function sender(dta: { client: Client, follow: YouTubeFeed[] }) {
     if (vList.length === 0) continue;
 
     for (const post of vList) {
-      await outBGprocess({ orgLink: post.isURL, newLink: post.isURL, sujeto: ydDta.nameChannel, ch: channel, service: "youtube.comm", guild: follow.guild_id, title: post.titulo })
+      await outBGprocess({ orgLink: post.isURL, newLink: post.isURL, sujeto: ydDta.nameChannel, ch, service: "youtube.comm", guild: follow.guild_id, title: post.titulo })
         .catch((e) => { error(`Error al publicar video de Youtube ${follow.id}: ${e}`, "YoutubeRSSCheck"); return false });
     };
 
