@@ -51,16 +51,16 @@ export async function handleYouTubeCommand(interaction: ChatInputCommandInteract
     const subcommand = interaction.options.getSubcommand();
     switch (subcommand) {
       case "seguir":
-        await seguirCanal(interaction, guild);
+        await seguirCanal(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube seguir: ${e}`) });
         break;
       case "lista":
-        await listaCanales(interaction, guild);
+        await listaCanales(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube lista: ${e}`) });
         break;
       case "dejar":
-        await dejarCanal(interaction, guild);
+        await dejarCanal(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube dejar: ${e}`) });
         break;
       case "test":
-        await testCanal(interaction, guild);
+        await testCanal(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube test: ${e}`) });
         break;
     }
   } catch (err) {

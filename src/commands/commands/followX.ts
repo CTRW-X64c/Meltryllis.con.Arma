@@ -33,13 +33,16 @@ export async function handleFollowXCommand(inter: ChatInputCommandInteraction) {
         const subcommand = inter.options.getSubcommand();
         switch (subcommand) {
             case "seguir":
-                await followXModal(inter); break;
+                await followXModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX seguir: ${e}`) });
+                break;
             case "lista":
-                await listFollow(inter, guild); break;
+                await listFollow(inter, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX lista: ${e}`) });
+                break;
             case "dejar":
-                removeFollowModal(inter); break;
+                removeFollowModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX dejar: ${e}`) });
+                break;
             default:
-                inter.editReply({ content: i18next.t("common:Errores.switchGeneral") })
+                inter.editReply({ content: i18next.t("common:Errores.switchGeneral") }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX switch: ${e}`) });
         }
     } catch (e: any) {
         error(`Comando: /followX SWITCH | Guild: ${inter.guild!.id} | Error: ${e.message}`);

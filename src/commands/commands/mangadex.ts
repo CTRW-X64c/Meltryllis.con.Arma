@@ -35,13 +35,13 @@ export async function handleMangadexCommand(interaction: ChatInputCommandInterac
     const subcommand = interaction.options.getSubcommand();
     switch (subcommand) {
       case "seguir":
-        await seguirManga(interaction);
+        await seguirManga(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /mangadex seguir: ${e}`) });
         break;
       case "lista":
-        await listaManga(interaction, guild);
+        await listaManga(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /mangadex lista: ${e}`) });
         break;
       case "dejar":
-        await dejarManga(interaction, guild);
+        await dejarManga(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /mangadex dejar: ${e}`) });
         break;
     }
   } catch (err) {

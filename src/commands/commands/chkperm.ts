@@ -54,9 +54,14 @@ export async function handleMypermissionsCommand(interaction: ChatInputCommandIn
 
         const subcommand = interaction.options.getSubcommand();
         switch (subcommand) {
-            case "bits": await bitPermissions(interaction); break;
-            case "roles": await rolPermisions(interaction); break;
-            default: await interaction.editReply(i18next.t("common:Errores.switchGeneral")); return
+            case "bits":
+                await bitPermissions(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /chkperm bits: ${e}`) });
+                break;
+            case "roles":
+                await rolPermisions(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /chkperm roles: ${e}`) });
+                break;
+            default:
+                await interaction.editReply(i18next.t("common:Errores.switchGeneral")).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky switch: ${e}`) });
         }
     } catch (e) {
         error(`Error ejecutando comando chkperm: ${e}`);

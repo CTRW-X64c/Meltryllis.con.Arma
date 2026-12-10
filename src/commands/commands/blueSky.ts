@@ -33,13 +33,16 @@ export async function handleBSkyCommand(inter: ChatInputCommandInteraction) {
         const subcommand = inter.options.getSubcommand();
         switch (subcommand) {
             case "seguir":
-                await baskyModal(inter); break;
+                await baskyModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky segui: ${e}`) });
+                break;
             case "lista":
-                await bskyList(inter, guild); break;
+                await bskyList(inter, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky lista: ${e}`) });
+                break;
             case "dejar":
-                baskyDelete(inter); break;
+                baskyDelete(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky dejar: ${e}`) });
+                break;
             default:
-                inter.editReply({ content: i18next.t("common:Errores.switchGeneral") })
+                inter.editReply({ content: i18next.t("common:Errores.switchGeneral") }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky switch: ${e}`) })
         }
     } catch (e: any) {
         error(`Comando: /bsky SWITCH | Guild: ${inter.guild!.id} | Error: ${e.message}`);

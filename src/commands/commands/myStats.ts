@@ -35,7 +35,7 @@ export async function handleSrvStatsCommand(interaction: ChatInputCommandInterac
         if (isRunning.get(guild.id)) { await interaction.reply({ content: i18next.t("common:Errores.isRunning", { a1: commandName }) }); return; };
         isRunning.set(guild.id, true)
 
-        await getStats(interaction, guild)
+        await getStats(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /myStats: ${e}`) })
 
     } catch (e) {
         error(`Fallo al procesar el coamndo /srv_stats || Guidl: ${guild.id} Error: ${e}`);

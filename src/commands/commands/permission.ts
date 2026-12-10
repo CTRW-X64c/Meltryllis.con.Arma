@@ -70,20 +70,20 @@ export async function handlePermissionsCommand(interaction: ChatInputCommandInte
         const subcommand = interaction.options.getSubcommand();
         switch (subcommand) {
             case "añadir":
-                await addPerm(interaction, guild.id);
+                await addPerm(interaction, guild.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /permissions añadir: ${e}`) });
                 break;
             case "remover":
-                await removePerm(interaction, guild.id);
+                await removePerm(interaction, guild.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /permissions remover: ${e}`) });
                 break;
             case "lista":
-                await listPerm(interaction, guild.id);
+                await listPerm(interaction, guild.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /permissions lista: ${e}`) });
                 break;
             case "limpiar":
-                await clearPerms(interaction, guild.id);
+                await clearPerms(interaction, guild.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /permissions limpiar: ${e}`) });
                 break;
         }
-    } catch (err) {
-        error(`Error ejecutando comando Permisos: ${err}`);
+    } catch (e: any) {
+        error(`Error ejecutando comando Permisos: ${e}`);
         if (interaction.replied || interaction.deferred) { await interaction.editReply(i18next.t("common:Errores.switch_catch_err", { a1: interaction.commandName })); }
         else { await interaction.reply({ content: i18next.t("common:Errores.switch_catch_err", { a1: interaction.commandName }), flags: MessageFlags.Ephemeral }); }
     } finally { isRunning.delete(guild.id) }

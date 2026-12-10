@@ -34,13 +34,13 @@ export async function handleWorkCommand(interaction: ChatInputCommandInteraction
     const state = interaction.options.getString("mode");
     switch (state) {
       case "where":
-        await where(interaction);
+        await where(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /work mode: ${e}`) });
         break;
       case "rbots":
-        await replybots(interaction);
+        await replybots(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /work mode: ${e}`) });
         break;
       default:
-        await interaction.reply({ content: i18next.t("commands:work.interacciones.command_error"), flags: MessageFlags.Ephemeral, });
+        await interaction.reply({ content: i18next.t("commands:work.interacciones.command_error"), flags: MessageFlags.Ephemeral, }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /work switch: ${e}`) });
         break;
     }
   } catch (err) {

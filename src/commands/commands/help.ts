@@ -144,7 +144,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
 
     const opHelp = interaction.options.getString("command") || "00";
     switch (opHelp) {
-      case "0X": await Report(interaction); break;
+      case "0X": await Report(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 0X: ${e}`) }); break;
       /* ======================== info ======================== */
       case "00": await embedMaker(interaction, {
         command: "info",
@@ -164,7 +164,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           data1: { link: "https://github.com/CTRW-X64c/Meltryllis.con.Arma/blob/main/Terminos%20de%20servicio%20de%20Meltryllis%20con%20Arma!.md", text: i18next.t("help:info.field_terms_name") },
           data2: { link: "https://github.com/CTRW-X64c/Meltryllis.con.Arma/blob/main/Terminos%20de%20Privacidad%20de%20Meltryllis%20con%20Arma!.md", text: i18next.t("help:info.field_privacy_name") }
         }
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 00: ${e}`) }); break;
       /* ======================== CleanUp ======================== */
       case "01": await embedMaker(interaction, {
         command: "cleanup",
@@ -177,7 +177,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
         footer: i18next.t("help:clean.footer"),
         chPerm: "viewCh|msgManager|sendMsg|addlink",
         //imageUrl: "https://raw.githubusercontent.com/CTRW-X64c/Meltryllis.con.Arma/refs/heads/main/Pict/clean.png",
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 01: ${e}`) }); break;
       /* ======================== embed ======================== */
       case "02": await embedMaker(interaction, {
         command: "embed",
@@ -188,7 +188,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           { name: i18next.t("help:embed.name_2"), value: i18next.t("help:embed.value_2") },
         ],
         footer: i18next.t("help:embed.footer"),
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 02: ${e}`) }); break;
       /* ======================== jointovoice ======================== */
       case "03": await embedMaker(interaction, {
         command: "jointovoice",
@@ -200,7 +200,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
         chPerm: "chManager",
         footer: i18next.t("help:jointovoice.footer"),
         srvPerm: "voiceConnect|voiceMove",
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 03: ${e}`) }); break;
       /* ======================== mangadex ======================== */
       case "04": await embedMaker(interaction, {
         command: "mangadex",
@@ -216,7 +216,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           data0: { link: "https://mangadex.org/", text: "MangaDex" },
           data1: { link: "https://mdrss.tijlvdb.me/", text: "MDRSS" }
         }
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 04: ${e}`) }); break;
       /* ======================== Musica ======================== */
       case "05":
         if (!lavalinkManager) { await interaction.editReply({ content: i18next.t("help:musica.lavalink_off") }); break }
@@ -230,7 +230,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           footer: i18next.t("help:musica.footer"),
           srvPerm: "voiceMove|voiceConnect",
           chPerm: "viewCh"
-        }); break;
+        }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 05: ${e}`) }); break;
       /* ======================== Permisos ======================== */
       case "06": await embedMaker(interaction, {
         command: "permisos",
@@ -243,7 +243,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           { name: i18next.t("help:permisos.help_clear_title"), value: i18next.t("help:permisos.help_clear_desc"), inline: false }
         ],
         footer: i18next.t("help:permisos.footer_text_help")
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 06: ${e}`) }); break;
       /* ======================== post ======================== */
       case "07": await embedMaker(interaction, {
         command: "post",
@@ -255,7 +255,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           { name: i18next.t("help:post.name_3"), value: i18next.t("help:post.value_3") },
         ],
         footer: i18next.t("help:post.footer"),
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 07: ${e}`) }); break;
       /* ======================== reddit ======================== */
       case "08": await embedMaker(interaction, {
         command: "reddit",
@@ -269,7 +269,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           { name: i18next.t("help:reddit.HelpEmb_Field_Name_4"), value: i18next.t("help:reddit.HelpEmb_Field_Value_4") },
         ],
         footer: i18next.t("help:reddit.footer"),
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 08: ${e}`) }); break;
       /* ======================== Rolemoji ======================== */
       case "09": await embedMaker(interaction, {
         command: "rolemoji",
@@ -285,7 +285,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
         srvPerm: "roles",
         chPerm: "viewCh|reactions|emojis",
         roles: { data: i18next.t("help:rolemoji.roles"), id: "roles" }
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 09: ${e}`) }); break;
       /* ======================== test ======================== */
       case "10": await embedMaker(interaction, {
         command: "test",
@@ -298,7 +298,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           { name: i18next.t("help:test.name_4"), value: i18next.t("help:test.value_4") },
         ],
         footer: i18next.t("help:test.footer"),
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 10: ${e}`) }); break;
       /* ======================== welcome ======================== */
       case "11": await embedMaker(interaction, {
         command: "welcome",
@@ -314,14 +314,14 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
         ],
         footer: i18next.t("help:welcome.footer"),
         chPerm: "viewCh|msgManager"
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 11: ${e}`) }); break;
       /* ======================== work ======================== */
       case "12": await embedMaker(interaction, {
         command: "work",
         title: i18next.t("help:work.title"),
         description: i18next.t("help:work.description"),
         footer: i18next.t("help:work.footer"),
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 12: ${e}`) }); break;
       /* ======================== youtube ======================== */
       case "13": await embedMaker(interaction, {
         command: "youtube",
@@ -334,21 +334,21 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
         ],
         footer: i18next.t("help:youtube.footer"),
         //imageUrl: "https://raw.githubusercontent.com/CTRW-X64c/Meltryllis.con.Arma/refs/heads/main/Pict/YouTubeHelp.png",
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 13: ${e}`) }); break;
       /* ======================== buttonLink ======================== */
       case "14": await embedMaker(interaction, {
         command: "buttonlink",
         title: i18next.t("help:buttonLink.title"),
         description: i18next.t("help:buttonLink.description"),
         footer: i18next.t("help:buttonLink.footer"),
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 14: ${e}`) }); break;
       /* ======================== buttonRole ======================== */
       case "15": await embedMaker(interaction, {
         command: "buttonrole",
         title: i18next.t("help:buttonRole.title"),
         description: i18next.t("help:buttonRole.description"),
         footer: i18next.t("help:buttonRole.footer"),
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 15: ${e}`) }); break;
       /* ======================== cronpost ======================== */
       case "16": await embedMaker(interaction, {
         command: "cronpost",
@@ -361,7 +361,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           { name: i18next.t("help:cronpost.name_3"), value: i18next.t("help:cronpost.value_3") },
         ],
         chPerm: "viewCh|readMsg|sendMsg|addlink|msgManager"
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 16: ${e}`) }); break;
       /* ======================== permisos-server ======================== */
       case "17": await embedMaker(interaction, {
         command: "permisos-server",
@@ -372,7 +372,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           { name: i18next.t("help:permisos-server.name_1"), value: i18next.t("help:permisos-server.value_1") },
           { name: i18next.t("help:permisos-server.name_2"), value: i18next.t("help:permisos-server.value_2") },
         ]
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 17: ${e}`) }); break;
       /* ======================== noEveryone ======================== */
       case "18": await embedMaker(interaction, {
         command: "noeveryone",
@@ -384,7 +384,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
         ],
         srvPerm: "viewCh|readMsg|msgManager|moderateMembers",
         roles: { data: i18next.t("help:noeveryone.roles"), id: "moderateMembers" }
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 18: ${e}`) }); break;
       /* ======================== kancolle ======================== */
       case "19": await embedMaker(interaction, {
         command: "kancolle",
@@ -406,7 +406,7 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
             text: i18next.t("help:kancolle.boton_1")
           }
         }
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 19: ${e}`) }); break;
 
       /* ======================== followx ======================== */
       case "20": await embedMaker(interaction, {
@@ -421,10 +421,10 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
         ],
         srvPerm: "viewCh|readMsg|sendMsg",
         chPerm: "viewCh|readMsg|sendMsg",
-      }); break;
+      }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help 20: ${e}`) }); break;
       /* ======================== default ======================== */
       default:
-        await interaction.reply({ content: i18next.t("help:comBuild.default_switch_error") });
+        await interaction.reply({ content: i18next.t("help:comBuild.default_switch_error") }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help switch: ${e}`) });
         break;
     }
   } catch (e) {

@@ -33,11 +33,14 @@ export async function handlePixiFollowCommand(inter: ChatInputCommandInteraction
         const subcommand = inter.options.getSubcommand();
         switch (subcommand) {
             case "seguir":
-                await followPixModal(inter); break;
+                await followPixModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /pixivFollow seguir: ${e}`) });
+                break;
             case "lista":
-                await listPixFollow(inter, guild); break;
+                await listPixFollow(inter, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /pixivFollow lista: ${e}`) });
+                break;
             case "dejar":
-                removePixiModal(inter); break;
+                removePixiModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /pixivFollow dejar: ${e}`) });
+                break;
             default:
                 inter.reply({ content: i18next.t("common:Errores.switchGeneral"), flags: MessageFlags.Ephemeral })
         }

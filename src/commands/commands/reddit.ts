@@ -38,16 +38,16 @@ export async function handleRedditCommand(interaction: ChatInputCommandInteracti
         const subcommand = interaction.options.getSubcommand();
         switch (subcommand) {
             case "seguir":
-                await SeguiRedditModal(interaction);
+                await SeguiRedditModal(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit seguir: ${e}`) });
                 break;
             case "lista":
-                await ListaReddit(interaction, guild);
+                await ListaReddit(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit lista: ${e}`) });
                 break;
             case "dejar":
-                await DejarReddit(interaction, guild);
+                await DejarReddit(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit dejar: ${e}`) });
                 break;
             case "test":
-                await TestReddit(interaction, guild);
+                await TestReddit(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit test: ${e}`) });
                 break;
         }
     } catch (e) {

@@ -73,19 +73,19 @@ export async function handleWelcomeCommand(interaction: ChatInputCommandInteract
         const guildId = interaction.guild;
         switch (interaction.options.getSubcommand()) {
             case "preview":
-                await preview(interaction);
+                await preview(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /welcome preview: ${e}`) });
                 break;
             case "slash_builder":
-                await newSetWwelcome(interaction, guildId);
+                await newSetWwelcome(interaction, guildId).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /welcome slash_builder: ${e}`) });
                 break;
             case "modal_builder":
-                await welcomeBuilder(interaction, guildId);
+                await welcomeBuilder(interaction, guildId).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /welcome modal_builder: ${e}`) });
                 break;
             case "remove":
-                await deletWelcome(interaction, guildId);
+                await deletWelcome(interaction, guildId).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /welcome remove: ${e}`) });
                 break;
             default:
-                await interaction.editReply({ content: i18next.t("common.Errores.switchGeneral") });
+                await interaction.editReply({ content: i18next.t("common.Errores.switchGeneral") }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /welcome preview: ${e}`) });
                 break;
         }
     } catch (e) {

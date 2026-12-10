@@ -71,13 +71,13 @@ export async function handleKantaiCollectionCommand(interaction: ChatInputComman
 
         switch (command) {
             case 'activar':
-                await enableModal(interaction);
+                await enableModal(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /kancolle activar: ${e}`) });
                 break;
             case 'desactivar':
-                await disable(interaction, guild);
+                await disable(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /kancolle desactivar: ${e}`) });
                 break;
             case `status`:
-                await status(interaction, guild);
+                await status(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /kancolle status: ${e}`) });
                 break;
         }
     } catch (err) {
