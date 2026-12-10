@@ -10,10 +10,11 @@ const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const ytRun = "YOUTUBE"
 
 // Inicializador de timer y espera al inicio.
-const isRunning = new Map<string, boolean>()
+const isRunning = new Map<string, boolean>();
 export async function startYoutubeService(client: Client) {
-  isRunning.set(ytRun, true)
+  if (isRunning.has(ytRun)) return;
   try {
+    isRunning.set(ytRun, true)
     const allGuilds = Array.from(client.guilds.cache.values());
     for (const guild of allGuilds) {
       const follow = await getYouTubeFeeds(guild.id).catch(() => null);
