@@ -30,7 +30,7 @@ export async function startYoutubeService(client: Client) {
 
   } catch (e: any) { debug(`Youtube init Error ${e.message}`) }
   finally {
-    isRunning.delete(ytRun);
+    isRunning.clear();
     chKache.clear();
     fastResponse.clear();
   }
@@ -40,7 +40,6 @@ export async function startYoutubeService(client: Client) {
 async function sender(dta: { client: Client, follow: YouTubeFeed[] }) {
   for (const follow of dta.follow) {
     let ch: GuildTextBasedChannel;
-
     const wCh = chKache.get(follow.channel_id);
     if (!wCh) {
       const chkSout = await stillOn({ cli: dta.client, chkChID: follow.channel_id, chkGuiId: follow.guild_id });
@@ -55,24 +54,25 @@ async function sender(dta: { client: Client, follow: YouTubeFeed[] }) {
     } else { ch = wCh };
 
     let ydDta: YT4API | null = null;
-    const followKche = fastResponse.get(follow.youtube_channel_id);
+    const kcheKey = `${follow.youtube_channel_id}:${follow.last_video_id}`;
+    const followKche = fastResponse.get(kcheKey);
     if (!followKche) {
       ydDta = await callPost<YT4API>({ set: { link: follow.rss_url, last: follow.last_video_id }, terminal: "youtube" }).catch(() => null);
-      if (!ydDta) continue;
-      else fastResponse.set(follow.youtube_channel_id, ydDta);
+      if (!ydDta) { await wait(2_000); continue }
+      else if (follow.last_video_id) fastResponse.set(kcheKey, ydDta);
     } else { ydDta = followKche };
 
-    const vList = ydDta.videosList.reverse();
+    const vList = [...ydDta.videosList].reverse();
     if (vList.length === 0) continue;
 
     for (const post of vList) {
-      await outBGprocess({ orgLink: post.isURL, newLink: post.isURL, sujeto: ydDta.nameChannel, ch, service: "youtube.comm", guild: follow.guild_id, title: `Video: ${post.titulo}` })
+      await outBGprocess({ orgLink: post.isURL, newLink: post.isURL, sujeto: ydDta.nameChannel, ch, service: "youtube.com", guild: follow.guild_id, title: `Video: ${post.titulo}` })
         .catch((e) => { error(`Error al publicar video de Youtube ${follow.id}: ${e}`, "YoutubeRSSCheck"); return false });
     };
 
     await updateYouTubeFeedLastVideo(follow.id, ydDta.lastIDs, follow.guild_id);
 
-    await wait(2_000);
+    if (!followKche) await wait(2_000);
   }
 }
 
