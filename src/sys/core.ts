@@ -19,6 +19,7 @@ import { initNoEveryone } from "../bgProcess/noEvery";
 import { startServices } from "./zGears/_managerServices";
 import { initKC } from "../bgProcess/KanCron";
 import { initPixivCheck } from "../bgProcess/pixivCheck";
+import { msgLogs } from "../bgProcess/logMsg";
 
 /*========= Inicializadores =========*/
 
@@ -50,9 +51,10 @@ async function main(): Promise<void> {
             startCronpost(client);
             await startStatusRotation(client);
             await initNoEveryone();
-            initKC(client)
-            startServices(client)
-            initPixivCheck(client)
+            initKC(client);
+            startServices(client);
+            initPixivCheck(client);
+            msgLogs(client);
         } else {
             error("❌ La BD no arranco, bye bye~");
             process.exit(1);

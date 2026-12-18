@@ -29,6 +29,7 @@ import { handleFollowXCommand, registerFollowXCommand } from "./commands/followX
 import { handlePixiFollowCommand, registerFollowPixiCommand } from "./commands/pixiFollow";
 import { handleBSkyCommand, registerBSkyCommand } from "./commands/blueSky";
 import { handleSrvStatsCommand, registerSrvStatsCommand } from "./commands/myStats";
+import { handleMsgLogCommand, registerMsgLogCommand } from "./commands/msgLog";
 
 /* ================================= Registro de comandos ================================= */
 
@@ -57,7 +58,8 @@ export async function sysUpRegister(client: Client) {
     ...(await registerFollowXCommand()),
     ...(await registerFollowPixiCommand()),
     ...(await registerBSkyCommand()),
-    ...(await registerSrvStatsCommand())
+    ...(await registerSrvStatsCommand()),
+    ...(await registerMsgLogCommand())
   ];
 
   const permissionsCommand = await registerPermissionsCommand(commands as SlashCommandBuilder[]);
@@ -141,6 +143,8 @@ export async function sysUpCommands(interaction: ChatInputCommandInteraction) {
         await handleBSkyCommand(interaction); break;
       case 'srv_stats':
         await handleSrvStatsCommand(interaction); break;
+      case 'msg_log':
+        await handleMsgLogCommand(interaction); break;
       default:
         fail(interaction); break;
     } /* Ya todo en un switch, no? */

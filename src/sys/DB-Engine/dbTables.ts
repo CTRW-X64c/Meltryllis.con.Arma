@@ -303,5 +303,15 @@ export async function mngrTables(pool: Pool) {
       UNIQUE INDEX idx_unique_bskyUser (guild_id, bskyUserId)
     )
   `);
-
+  // MSGlog
+  await pool.query(
+    `CREATE TABLE IF NOT EXISTS msgLog (
+    guild VARCHAR(255) PRIMARY KEY,
+    channel VARCHAR(255) NOT NULL,
+    enable BOOLEAN DEFAULT FALSE,
+    activo VARCHAR(255) NOT NULL,
+    ignoreCh VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`
+  );
 }
