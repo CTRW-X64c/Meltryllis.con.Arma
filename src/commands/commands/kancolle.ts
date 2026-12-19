@@ -102,7 +102,8 @@ async function enableModal(i: ChatInputCommandInteraction) {
         { label: "Extra Operaciones", value: "oem", default: false, emoji: emj.KC.oem },
         { label: "Expediciones Mensuales", value: "mExp", default: false, emoji: emj.KC.mexp },
         { label: "Senka.su Rank cut-off", value: "rank", default: false, emoji: emj.KC.rank },
-        { label: "Cambios de version", value: "ver", default: false, emoji: emj.KC.ver }
+        { label: "Cambios de version", value: "ver", default: false, emoji: emj.KC.ver },
+        { label: "Cumpleaños/Laucheds", value: "launched", default: false, emoji: "🎉" }
     ];
 
     const msgSendTypes = new StringSelectMenuBuilder().setCustomId("msgSendTypes")
@@ -160,7 +161,8 @@ async function enableModal(i: ChatInputCommandInteraction) {
             mnt: ntfANDsnd(ntfy.mnt, snd.mnt),
             mExp: ntfANDsnd(ntfy.mExp, snd.mExp),
             rank: ntfANDsnd(ntfy.rank, snd.rank),
-            ver: ntfANDsnd(ntfy.ver, snd.ver)
+            ver: ntfANDsnd(ntfy.ver, snd.ver),
+            launched: ntfANDsnd(ntfy.launched, snd.launched)
         };
 
         await addBD(guild.id, cnfKC);
@@ -178,7 +180,9 @@ async function enableModal(i: ChatInputCommandInteraction) {
                 { name: `${emj.KC.quest} Misiones:`, value: `Aviso: ${cnfKC.quest.av ? emj.cmn.ok : emj.cmn.fail} | Notificacion: ${cnfKC.quest.ntf ? emj.cmn.ok : emj.cmn.fail}` },
                 { name: `${emj.KC.oem} Extra Operaciones:`, value: `Aviso: ${cnfKC.oem.av ? emj.cmn.ok : emj.cmn.fail} | Notificacion: ${cnfKC.oem.ntf ? emj.cmn.ok : emj.cmn.fail}` },
                 { name: `${emj.KC.mexp} Expediciones Mensuales:`, value: `Aviso: ${cnfKC.mExp.av ? emj.cmn.ok : emj.cmn.fail} | Notificacion: ${cnfKC.mExp.ntf ? emj.cmn.ok : emj.cmn.fail}` },
-                { name: `${emj.KC.rank} Senka.su Rank cut-off:`, value: `Aviso: ${cnfKC.rank.av ? emj.cmn.ok : emj.cmn.fail} | Notificacion: ${cnfKC.rank.ntf ? emj.cmn.ok : emj.cmn.fail}` }
+                { name: `${emj.KC.rank} Senka.su Rank cut-off:`, value: `Aviso: ${cnfKC.rank.av ? emj.cmn.ok : emj.cmn.fail} | Notificacion: ${cnfKC.rank.ntf ? emj.cmn.ok : emj.cmn.fail}` },
+                { name: `${emj.KC.ver} Cambios de version:`, value: `Aviso: ${cnfKC.ver.av ? emj.cmn.ok : emj.cmn.fail} | Notificacion: ${cnfKC.ver.ntf ? emj.cmn.ok : emj.cmn.fail}` },
+                { name: `🎉 Cumpleaños/Laucheds:`, value: `Aviso: ${cnfKC.launched.av ? emj.cmn.ok : emj.cmn.fail} | Notificacion: ${cnfKC.launched.ntf ? emj.cmn.ok : emj.cmn.fail}` }
             );
 
         await submitInt.editReply({ embeds: [emb] });
@@ -219,8 +223,30 @@ async function status(interacciones: ChatInputCommandInteraction, guild: Guild) 
             .setTitle(i18next.t("commands:kancolle.interacciones.status_embed_title"))
             .addFields(
                 { name: i18next.t("commands:kancolle.interacciones.status_embed_field_basic"), value: i18next.t("commands:kancolle.interacciones.status_embed_field_basic_value", { a1: `<#${cnf.channel}>`, a2: cnf.role ? `<@&${cnf.role}>` : "Ninguno!" }) },
-                { name: i18next.t("commands:kancolle.interacciones.status_embed_field_active"), value: i18next.t("commands:kancolle.interacciones.status_embed_field_active_value", { a1: cnf.pvp.av ? emj.cmn.ok : emj.cmn.fail, a2: cnf.quest.av ? emj.cmn.ok : emj.cmn.fail, a3: cnf.oem.av ? emj.cmn.ok : emj.cmn.fail, a4: cnf.mnt.av ? emj.cmn.ok : emj.cmn.fail, a5: cnf.mExp.av ? emj.cmn.ok : emj.cmn.fail, a6: cnf.rank.av ? emj.cmn.ok : emj.cmn.fail }) },
-                { name: i18next.t("commands:kancolle.interacciones.status_embed_field_active_ntf"), value: i18next.t("commands:kancolle.interacciones.status_embed_field_active_value", { a1: cnf.pvp.ntf ? emj.cmn.ok : emj.cmn.fail, a2: cnf.quest.ntf ? emj.cmn.ok : emj.cmn.fail, a3: cnf.oem.ntf ? emj.cmn.ok : emj.cmn.fail, a4: cnf.mnt.ntf ? emj.cmn.ok : emj.cmn.fail, a5: cnf.mExp.ntf ? emj.cmn.ok : emj.cmn.fail, a6: cnf.rank.ntf ? emj.cmn.ok : emj.cmn.fail }) }
+                {
+                    name: i18next.t("commands:kancolle.interacciones.status_embed_field_active"), value: i18next.t("commands:kancolle.interacciones.status_embed_field_active_value", {
+                        a1: cnf.pvp.av ? emj.cmn.ok : emj.cmn.fail,
+                        a2: cnf.quest.av ? emj.cmn.ok : emj.cmn.fail,
+                        a3: cnf.oem.av ? emj.cmn.ok : emj.cmn.fail,
+                        a4: cnf.mnt.av ? emj.cmn.ok : emj.cmn.fail,
+                        a5: cnf.mExp.av ? emj.cmn.ok : emj.cmn.fail,
+                        a6: cnf.rank.av ? emj.cmn.ok : emj.cmn.fail,
+                        a7: cnf.ver.av ? emj.cmn.ok : emj.cmn.fail,
+                        a8: cnf.launched.av ? emj.cmn.ok : emj.cmn.fail
+                    })
+                },
+                {
+                    name: i18next.t("commands:kancolle.interacciones.status_embed_field_active_ntf"), value: i18next.t("commands:kancolle.interacciones.status_embed_field_active_value", {
+                        a1: cnf.pvp.ntf ? emj.cmn.ok : emj.cmn.fail,
+                        a2: cnf.quest.ntf ? emj.cmn.ok : emj.cmn.fail,
+                        a3: cnf.oem.ntf ? emj.cmn.ok : emj.cmn.fail,
+                        a4: cnf.mnt.ntf ? emj.cmn.ok : emj.cmn.fail,
+                        a5: cnf.mExp.ntf ? emj.cmn.ok : emj.cmn.fail,
+                        a6: cnf.rank.ntf ? emj.cmn.ok : emj.cmn.fail,
+                        a7: cnf.ver.ntf ? emj.cmn.ok : emj.cmn.fail,
+                        a8: cnf.launched.ntf ? emj.cmn.ok : emj.cmn.fail
+                    })
+                }
             )
             .setColor(0x00FF00);
 
@@ -432,7 +458,7 @@ async function rankServ(interacciones: ChatInputCommandInteraction, isAllowed: b
 }
 
 // ===== aux ===== //
-export interface tunBoo { mnt: boolean; pvp: boolean; quest: boolean; oem: boolean; mExp: boolean; rank: boolean; ver: boolean }
+export interface tunBoo { mnt: boolean; pvp: boolean; quest: boolean; oem: boolean; mExp: boolean; rank: boolean; ver: boolean; launched: boolean }
 export interface exitValue { snd: tunBoo; ntfy: tunBoo; }
 function turnIntoBoo(listSend: readonly string[] = [], listNtfy: readonly string[] = [], hasRole: boolean): exitValue {
     const mapBools = (lista: readonly string[]): tunBoo => ({
@@ -442,10 +468,11 @@ function turnIntoBoo(listSend: readonly string[] = [], listNtfy: readonly string
         oem: lista.includes("oem"),
         mExp: lista.includes("mExp"),
         rank: lista.includes("rank"),
-        ver: lista.includes("ver")
+        ver: lista.includes("ver"),
+        launched: lista.includes("launched")
     });
 
-    const ntfyFalse: tunBoo = { mnt: false, pvp: false, quest: false, oem: false, mExp: false, rank: false, ver: false };
+    const ntfyFalse: tunBoo = { mnt: false, pvp: false, quest: false, oem: false, mExp: false, rank: false, ver: false, launched: false };
     return { snd: mapBools(listSend || []), ntfy: hasRole ? mapBools(listNtfy || []) : ntfyFalse };
 }
 

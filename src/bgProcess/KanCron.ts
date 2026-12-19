@@ -33,10 +33,10 @@ export async function initKC(cli: Client) {
 };
 
 // ========================================================= engineTimmers ========================================================= //
-export type notifyType = 'pvp' | 'quest' | 'quest24h' | 'oem' | 'oem24h' | 'mExp' | 'mExp24h' | 'rank' | 'verntf' | 'mntAviso' | 'mntStar' | 'mntStar24h' | 'mntEnd';
+export type notifyType = 'pvp' | 'quest' | 'quest24h' | 'oem' | 'oem24h' | 'mExp' | 'mExp24h' | 'rank' | 'verntf' | 'mntAviso' | 'mntStar' | 'mntStar24h' | 'mntEnd' | 'launched';
 const notifyTimers = new Map<notifyType, NodeJS.Timeout>();
 function timmerAv() {
-    const ntfList: notifyType[] = ['pvp', 'quest', 'quest24h', 'oem', 'oem24h', 'mExp', 'mExp24h', 'rank'];
+    const ntfList: notifyType[] = ['pvp', 'quest', 'quest24h', 'oem', 'oem24h', 'mExp', 'mExp24h', 'rank', 'launched'];
     for (const ntf of ntfList) { if (!notifyTimers.has(ntf)) { teki(ntf) }; }
 }
 
@@ -50,6 +50,7 @@ function teki(tpy: notifyType) {
         case 'oem': case 'oem24h': { toChk = leftTimeConv({ type: 'monthly', targetDay: 1, hours: 0, minutes: 0 }); break };
         case 'mExp': case 'mExp24h': { toChk = leftTimeConv({ type: 'monthly', targetDay: 15, hours: 12, minutes: 0 }); break };
         case 'rank': { toChk = leftTimeConv({ type: 'daily', hours: [3, 15], minutes: 0 }); break }; //ajustado una hora, se avisa al momento
+        case 'launched': { toChk = leftTimeConv({ type: 'daily', hours: 0, minutes: 1 }); break };
         default: { error(`[KanCron]: Tipo introducido sin parametro: ${tpy}`); return };
     }
     if (toChk > 30 * hours) return;
@@ -66,12 +67,14 @@ const chkType = new Map<notifyType, (cfg: any) => boolean>([
     ['pvp', cfg => cfg.pvp.av], /*QUEST*/['quest', cfg => cfg.quest.av], /*RANK*/['rank', cfg => cfg.rank.av], /*ver*/['verntf', cfg => cfg.rank.av],
     /*OEM*/['oem', cfg => cfg.oem.av], /*EXP*/['mExp', cfg => cfg.mExp.av],
     /*Mante*/['mntAviso', cfg => cfg.mnt.av], ['mntStar', cfg => cfg.mnt.av], ['mntEnd', cfg => cfg.mnt.av],
-    /*pre24*/['oem24h', cfg => cfg.oem.av], ['mExp24h', cfg => cfg.mExp.av], ['quest24h', cfg => cfg.quest.av], ['mntStar24h', cfg => cfg.mnt.av]]);
+    /*pre24*/['oem24h', cfg => cfg.oem.av], ['mExp24h', cfg => cfg.mExp.av], ['quest24h', cfg => cfg.quest.av], ['mntStar24h', cfg => cfg.mnt.av],
+    /*launch*/['launched', cfg => cfg.launched.av]]);
 
 const chkRole = new Map<notifyType, (cfg: any) => boolean>([
     ['pvp', cfg => cfg.pvp.ntf], /*QUEST*/['quest', cfg => cfg.quest.ntf], /*RANK*/['rank', cfg => cfg.rank.ntf], /*ver*/['verntf', cfg => cfg.rank.ntf],
     /*OEM*/['oem', cfg => cfg.oem.ntf], /*EXP*/['mExp', cfg => cfg.mExp.ntf],
-    /*Mante*/['mntAviso', cfg => cfg.mnt.ntf], ['mntStar', cfg => cfg.mnt.ntf], ['mntStar24h', cfg => cfg.mnt.ntf], ['mntEnd', cfg => cfg.mnt.ntf]]);
+    /*Mante*/['mntAviso', cfg => cfg.mnt.ntf], ['mntStar', cfg => cfg.mnt.ntf], ['mntStar24h', cfg => cfg.mnt.ntf], ['mntEnd', cfg => cfg.mnt.ntf],
+    /*launch*/['launched', cfg => cfg.launched.ntf]]);
 
 /* === Core === */
 export async function notifyKC(type: notifyType) {
@@ -247,7 +250,7 @@ async function msgSnd(dta: msgSend, dat: msgBuild) {
         const fire = dta.delAft > 10_000 ? dta.delAft : (hours);
         const timeToErase = Date.now() + fire;
 
-        const noDel = dat.type === "mntAviso";
+        const noDel = ["mntAviso", "launched"].includes(dat.type);
         const outMsg = await dat.ch.send({ content: dta.rolOn, embeds: [emb] }).catch(() => null);
 
         if (!noDel && outMsg) {

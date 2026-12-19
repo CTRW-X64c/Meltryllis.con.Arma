@@ -227,6 +227,7 @@ export async function mngrTables(pool: Pool) {
       mExp TEXT,
       rank TEXT,
       ver TEXT,
+      launched TEXT,
       UNIQUE KEY unique_guild_kancolle (guild_id)
     )
   `);

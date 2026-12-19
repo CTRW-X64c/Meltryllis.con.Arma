@@ -537,6 +537,24 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
                 ntfy: { ntf_30: false, ntf_15: false, ntf_end: false, },
                 urlPic: {}
             };
+        case "launched":
+            const launchDta = await getDtaApi<launchIn>("kancolle-launch");
+            if (!launchDta || !launchDta.ships.length) return null;
+
+            const txtLaun: string[] = [];
+            launchDta.ships.forEach(laun => txtLaun.push(`> ID: ${laun.id} \n**Nombre:** ${laun.name} \n**Type:** ${laun.type} \n**Class:** ${laun.class} \n**Astillero:** ${laun.builder} \n**Botadura**: ${laun.dateForm}`))
+
+            return {
+                title: { A: `🎉🎉 BIRTHDAYS 🎉🎉`, B: "TBA" },
+                desc: {
+                    ini: `## ${launchDta.today} \n\n${txtLaun.length ? txtLaun.join("\n\n") : ""}`,
+                    l30: "TBA", l15: "TBA", fn: "TBA"
+                },
+                field: { A: [] },
+                mTimmer: 0,
+                ntfy: { ntf_30: false, ntf_15: false, ntf_end: false, },
+                urlPic: {}
+            }
         // ======================================== END ======================================== //
         default:
             error("[KanCron]: ALGO LLEGO AL DEFAULT DEL SWITCH!!")
@@ -578,4 +596,16 @@ interface updateDta { // Update interface
     manteEmd: string | null,
     version?: string,
     tweTxt: { jp: string, es: string, en: string }
+}
+
+interface launchIn {
+    today: string,
+    ships: {
+        id: number,
+        name: string,
+        type: string,
+        class: string,
+        builder: string,
+        dateForm: string
+    }[]
 }

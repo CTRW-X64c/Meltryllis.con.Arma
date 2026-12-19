@@ -13,6 +13,7 @@ export interface Kancolle {
     mExp: { av: boolean; ntf: boolean };
     rank: { av: boolean; ntf: boolean };
     ver: { av: boolean; ntf: boolean };
+    launched: { av: boolean; ntf: boolean };
 }
 
 // ==== masterKch load ==== //
@@ -33,7 +34,8 @@ export async function startKC(): Promise<boolean> {
                 mnt: JSON.parse(db.mnt),
                 mExp: JSON.parse(db.mExp),
                 rank: JSON.parse(db.rank),
-                ver: JSON.parse(db.ver)
+                ver: JSON.parse(db.ver),
+                launched: JSON.parse(db.launched)
             });
         }
         const count = dataKC.size;
@@ -50,9 +52,9 @@ export async function addBD(guildId: string, kcData: Kancolle) {
     try {
         const pool = await getPool();
         await pool.query(
-            `INSERT INTO kc_conf (guild_id, role, channel, pvp, quest, oem, mnt, mExp, rank, ver) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE role = VALUES(role), channel = VALUES(channel), pvp = VALUES(pvp), quest = VALUES(quest), oem = VALUES(oem), mnt = VALUES(mnt), mExp = VALUES(mExp), rank = VALUES(rank), ver = VALUES(ver)`,
-            [guildId, kcData.role, kcData.channel, JSON.stringify(kcData.pvp), JSON.stringify(kcData.quest), JSON.stringify(kcData.oem), JSON.stringify(kcData.mnt), JSON.stringify(kcData.mExp), JSON.stringify(kcData.rank), JSON.stringify(kcData.ver)]
+            `INSERT INTO kc_conf (guild_id, role, channel, pvp, quest, oem, mnt, mExp, rank, ver, launched) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE role = VALUES(role), channel = VALUES(channel), pvp = VALUES(pvp), quest = VALUES(quest), oem = VALUES(oem), mnt = VALUES(mnt), mExp = VALUES(mExp), rank = VALUES(rank), ver = VALUES(ver), launched = VALUES(launched)`,
+            [guildId, kcData.role, kcData.channel, JSON.stringify(kcData.pvp), JSON.stringify(kcData.quest), JSON.stringify(kcData.oem), JSON.stringify(kcData.mnt), JSON.stringify(kcData.mExp), JSON.stringify(kcData.rank), JSON.stringify(kcData.ver), JSON.stringify(kcData.launched)]
         );
         dataKC.set(guildId, [kcData]);
         debug(`Kancolle Config GUARDADA/ACTUALIZADA: Guild ${guildId}`, "KancolleBD");
