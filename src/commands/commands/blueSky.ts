@@ -5,7 +5,7 @@ import { error, debug } from "../../sys/logging";
 import { countItems } from "../../sys/DB-Engine/database";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 import { masterPerm } from "../../sys/zGears/auxiliares";
-import { addFollowBSky, deleteBskyFollow, getGuildBSky } from "../../sys/DB-Engine/links/blueSkya";
+import { addFollowBSky, deleteBskyFollow, getGuildBSky } from "../../sys/DB-Engine/follows/blueSkya";
 
 export async function registerBSkyCommand(): Promise<SlashCommandBuilder[]> {
     const BSky = new SlashCommandBuilder()

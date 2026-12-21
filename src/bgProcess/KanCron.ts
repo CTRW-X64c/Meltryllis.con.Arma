@@ -1,7 +1,7 @@
 // src/bgProcess/KanCron.ts
 import { Client, EmbedBuilder, GuildTextBasedChannel, Role } from 'discord.js';
 import { debug, error, info } from '../sys/logging';
-import { startKC, dataKC, kcheMaint, kchTempMSg, loadKchMsg, delKchTemp, delKCBD } from '../sys/DB-Engine/links/KancolleBD';
+import { kcheMaint, kchTempMSg, loadKchMsg, delKchTemp, delKCBD, getKCConfig, preLoadKC, addBD, Kancolle } from '../sys/DB-Engine/links/KancolleBD';
 import { leftTimeConv, mantChk, rawPreset } from "../sys/zGears/kc_aux";
 import { stillOn } from '../sys/zGears/auxiliares';
 
@@ -15,20 +15,19 @@ export async function initKC(cli: Client) {
     CLIENTE = cli;
     if (!CLIENTE) { inf = "[Kancolle] FALLO EL INICIO DE LOS SERVICIOS DE KANCOLLE!! (No cliente!)"; return }
     else {
-        const z = await loadingKc(), x = await startKC(), y = await kcheMaint();
+        await preLoadKC(CLIENTE!.guilds.cache.map((g) => g.id))
+        const z = await loadingKc(), y = await kcheMaint();
         if (z) {
-            if (x) {
-                timmerAv()
-                setInterval(() => timmerAv(), 120 * minuts)
-                inf += " > Avisos < ";
-            }
-            if (y) {
-                mantChk()
-                setInterval(() => mantChk(), 10 * minuts)
-                inf += " > Mantenimientos < ";
-            }
-            setInterval(() => chkOldMsg().catch(() => null), 4 * hours)
+            timmerAv()
+            setInterval(() => timmerAv(), 120 * minuts)
+            inf += " > Avisos < ";
         }
+        if (y) {
+            mantChk()
+            setInterval(() => mantChk(), 10 * minuts)
+            inf += " > Mantenimientos < ";
+        }
+        setInterval(() => chkOldMsg().catch(() => null), 4 * hours)
     } info(inf)
 };
 
@@ -43,14 +42,14 @@ function timmerAv() {
 // === setTimmers === //
 function teki(tpy: notifyType) {
     let toChk: number;
-    switch (tpy) {
+    switch (tpy) { /// RECUERDAS SIEMPRE AÑADIR UNA HORA DE MAS SI QUIRES QUE SEA AL MOMENTO!!
         case 'pvp': { toChk = leftTimeConv({ type: 'daily', hours: [3, 15], minutes: 0 }); break };
         case 'quest': { toChk = leftTimeConv({ type: 'daily', hours: 5, minutes: 0 }); break };
         case 'quest24h': { toChk = leftTimeConv({ type: 'monthly', targetDay: 1, hours: 5, minutes: 0 }); break };
         case 'oem': case 'oem24h': { toChk = leftTimeConv({ type: 'monthly', targetDay: 1, hours: 0, minutes: 0 }); break };
         case 'mExp': case 'mExp24h': { toChk = leftTimeConv({ type: 'monthly', targetDay: 15, hours: 12, minutes: 0 }); break };
         case 'rank': { toChk = leftTimeConv({ type: 'daily', hours: [3, 15], minutes: 0 }); break }; //ajustado una hora, se avisa al momento
-        case 'launched': { toChk = leftTimeConv({ type: 'daily', hours: 0, minutes: 1 }); break };
+        case 'launched': { toChk = leftTimeConv({ type: 'daily', hours: 1, minutes: 1 }); break };
         default: { error(`[KanCron]: Tipo introducido sin parametro: ${tpy}`); return };
     }
     if (toChk > 30 * hours) return;
@@ -78,28 +77,35 @@ const chkRole = new Map<notifyType, (cfg: any) => boolean>([
 
 /* === Core === */
 export async function notifyKC(type: notifyType) {
-    if (dataKC.size === 0) return;
-    for (const [guildId, configs] of dataKC.entries()) {
-        for (const cfg of configs) {
+    await Promise.all(
+        CLIENTE!.guilds.cache.map(async (guild) => {
+            const cfg = await getKCConfig(guild.id);
+            if (!cfg) return
+
             const check = chkType.get(type), checkRol = chkRole.get(type)
-            if (!check || !check(cfg)) continue;
+            if (!check || !check(cfg)) return;
+
             try {
                 let chkRol: Role | null = null, channel: GuildTextBasedChannel;
                 const chkSout = await stillOn({ cli: CLIENTE!, chkChID: cfg.channel, chkGuiId: cfg.guild, roley: cfg.role });
                 if (!chkSout.ok) {
                     if (chkSout.erase) { delKCBD(cfg.guild).catch((ex: any) => { debug(`Error al borrar el feed ${cfg.guild}: ${ex.message}`, "KanCron") }); }
                     debug(`${chkSout.msg}`, "KanCron");
-                    continue;
+                    return;
                 }
                 else {
                     channel = chkSout.canale as GuildTextBasedChannel;
-                    if (cfg.role && !chkSout.rolito) { cfg.role = null }
-                    else if (cfg.role && checkRol && checkRol(cfg)) chkRol = chkSout.rolito
+                    if (cfg.role && !chkSout.rolito) {
+                        const updRol: Kancolle = { ...cfg, role: null };
+                        addBD(cfg.guild, updRol);
+                    } else if (cfg.role && checkRol && checkRol(cfg)) {
+                        chkRol = chkSout.rolito;
+                    }
                 }
-                msgMgr({ ch: channel, rol: chkRol, type: type }).catch(err => error(`[${type}] ${guildId}: ${err}`, "KanCron"));
-            } catch (err) { error(`Error al notificar: ${guildId} ${err}`); }
-        }
-    }
+                msgMgr({ ch: channel, rol: chkRol, type: type }).catch(err => error(`[${type}] ${guild.id}: ${err}`, "KanCron"));
+            } catch (err) { error(`Error al notificar: ${guild.id} ${err}`); }
+        })
+    );
 }
 
 // ========================================================= OutNotify ========================================================= //

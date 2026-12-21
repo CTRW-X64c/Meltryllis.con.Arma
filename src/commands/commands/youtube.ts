@@ -1,7 +1,7 @@
 // src/Events-Commands/commands/youtube.ts
 import { ChatInputCommandInteraction, Guild, GuildTextBasedChannel, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, } from "discord.js";
-import { addYouTubeFeed, getYouTubeFeeds, removeYouTubeFeed, YouTubeFeed } from "../../sys/DB-Engine/links/Youtube";
-import { YT4API } from "../../bgProcess/youtubeCheck";
+import { addYouTubeFeed, getYouTubeFeeds, removeYouTubeFeed, YouTubeFeed } from "../../sys/DB-Engine/follows/Youtube";
+import { YT4API } from "../../bgProcess/follows/youtubeCheck";
 import { error, debug } from "../../sys/logging";
 import { hasPermission } from "../../sys/zGears/mPermission";
 import i18next from "i18next"
@@ -16,20 +16,15 @@ export async function registerYouTubeCommand() {
     .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
     .setDescription(i18next.t("commands:youtube.slashBuilder.youtube"))
     .addSubcommand(s => s.setName("seguir").setDescription(i18next.t("commands:youtube.slashBuilder.descripcion"))
-      .addStringOption(o => o.setName("rss_url").setDescription(i18next.t("commands:youtube.slashBuilder.seguir")).setRequired(true)
-      )
-      .addChannelOption(o => o.setName("canal").addChannelTypes(0, 5, 10, 11, 12).setDescription(i18next.t("commands:youtube.slashBuilder.canal")).setRequired(true)
-      )
+      .addStringOption(o => o.setName("rss_url").setDescription(i18next.t("commands:youtube.slashBuilder.seguir")).setRequired(true))
+      .addChannelOption(o => o.setName("canal").addChannelTypes(0, 5, 10, 11, 12).setDescription(i18next.t("commands:youtube.slashBuilder.canal")).setRequired(true))
     )
-    .addSubcommand(s => s.setName("lista").setDescription(i18next.t("commands:youtube.slashBuilder.lista"))
-    )
+    .addSubcommand(s => s.setName("lista").setDescription(i18next.t("commands:youtube.slashBuilder.lista")))
     .addSubcommand(s => s.setName("dejar").setDescription(i18next.t("commands:youtube.slashBuilder.dejar"))
-      .addStringOption(o => o.setName("id_canal").setDescription(i18next.t("commands:youtube.slashBuilder.id_canal")).setRequired(true)
-      )
+      .addStringOption(o => o.setName("id_canal").setDescription(i18next.t("commands:youtube.slashBuilder.id_canal")).setRequired(true))
     )
     .addSubcommand(s => s.setName("test").setDescription(i18next.t("commands:youtube.slashBuilder.test"))
-      .addStringOption(o => o.setName("id_canal").setDescription(i18next.t("commands:youtube.slashBuilder.id_canal")).setRequired(true)
-      )
+      .addStringOption(o => o.setName("id_canal").setDescription(i18next.t("commands:youtube.slashBuilder.id_canal")).setRequired(true))
     );
   return [youtube] as SlashCommandBuilder[];
 }
@@ -107,7 +102,7 @@ async function seguirCanal(interaction: ChatInputCommandInteraction, guild: Guil
     if (!youtubeID) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.rssID_error") }); return; }
 
     const follows = await getYouTubeFeeds(guild.id);
-    const alreadyFollowing = follows.find(feed => feed.youtube_channel_id === youtubeID);
+    const alreadyFollowing = follows?.find(feed => feed.youtube_channel_id === youtubeID);
     if (alreadyFollowing) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.ya_sigueindo", { a1: alreadyFollowing.youtube_channel_name }) }); return; }
 
     await interaction.editReply({ content: "🔍 **Verificando el canal de YouTube...**", });
@@ -136,7 +131,7 @@ async function seguirCanal(interaction: ChatInputCommandInteraction, guild: Guil
 // =============== SubLista =============== //
 async function listaCanales(interaction: ChatInputCommandInteraction, guild: Guild) {
   const feeds = await getYouTubeFeeds(guild.id);
-  if (feeds.length === 0) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.lista_vacia") }); return; }
+  if (!feeds || feeds.length === 0) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.lista_vacia") }); return; }
 
   const feedsPorCanal = new Map<string, { canal: any, feeds: YouTubeFeed[] }>();
 
@@ -201,7 +196,7 @@ async function testCanal(interaction: ChatInputCommandInteraction, guild: Guild)
 
   try {
     const feeds = await getYouTubeFeeds(guild.id);
-    const feed = feeds.find(f => f.channel_id === youtubeChannelId);
+    const feed = feeds?.find(f => f.channel_id === youtubeChannelId);
     if (!feed) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.canal_test_error") }); return; }
 
     await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.canal_test_buscando") });

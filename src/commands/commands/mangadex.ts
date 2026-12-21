@@ -1,6 +1,6 @@
 // src/Events-Commands/commands/mangadex.ts
 import { ChatInputCommandInteraction, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, TextChannel, EmbedBuilder, Guild, LabelBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputStyle, TextInputBuilder, ChannelSelectMenuBuilder, ModalBuilder, ModalSubmitInteraction } from "discord.js";
-import { AddMangadexFeed, getMangadexFeeds, MangadexFeed, removeMangadexFeed } from "../../sys/DB-Engine/links/Mangadex"; // Asumo que esto ya existe
+import { AddMangadexFeed, getMangadexFeeds, MangadexFeed, removeMangadexFeed } from "../../sys/DB-Engine/follows/Mangadex"; // Asumo que esto ya existe
 import { error, debug } from "../../sys/logging";
 import { hasPermission } from "../../sys/zGears/mPermission";
 import i18next from "i18next";

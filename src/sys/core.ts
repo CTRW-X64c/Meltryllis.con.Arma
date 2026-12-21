@@ -18,7 +18,7 @@ import registerIOevent from "./zGears/IO-Server";
 import { initNoEveryone } from "../bgProcess/noEvery";
 import { startServices } from "./zGears/_managerServices";
 import { initKC } from "../bgProcess/KanCron";
-import { initPixivCheck } from "../bgProcess/pixivCheck";
+import { initPixivCheck } from "../bgProcess/follows/pixivCheck";
 import { msgLogs } from "../bgProcess/logMsg";
 
 /*========= Inicializadores =========*/

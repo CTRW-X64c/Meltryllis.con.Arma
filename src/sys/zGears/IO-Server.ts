@@ -6,17 +6,17 @@ import { removeVoiceConfig } from "../DB-Engine/links/JointoVoice";
 import { clearGuildPermissions } from "../DB-Engine/links/Permission";
 import { removeWelcome } from "../DB-Engine/links/Welcome";
 import { deleteAllEmbedConfig } from "../DB-Engine/links/Embed";
-import { delleteAllMangadexConfig } from "../DB-Engine/links/Mangadex";
-import { delleteAllRedditConfig } from "../DB-Engine/links/Reddit";
+import { delleteAllMangadexConfig } from "../DB-Engine/follows/Mangadex";
+import { delleteAllRedditConfig } from "../DB-Engine/follows/Reddit";
 import { delleteAllReplyBotsConfig } from "../DB-Engine/links/ReplyBots";
 import { delleteAllRolemojiConfig } from "../DB-Engine/links/Rolemoji";
-import { deleteAllYoutubeConfig } from "../DB-Engine/links/Youtube";
+import { deleteAllYoutubeConfig } from "../DB-Engine/follows/Youtube";
 import { removButton } from "../DB-Engine/links/roleButtons";
 import { deleteAllCronPosts } from "../DB-Engine/links/Cronpost";
 import { removeGuildLimits } from "../DB-Engine/links/noRules";
 import { delKCBD } from "../DB-Engine/links/KancolleBD";
-import { deleteFollowTweetByGuild } from "../DB-Engine/links/followTweet";
-import { bdEraseBlueSky } from "../DB-Engine/links/blueSkya";
+import { deleteFollowTweetByGuild } from "../DB-Engine/follows/followTweet";
+import { bdEraseBlueSky } from "../DB-Engine/follows/blueSkya";
 import { erasePixi } from "../DB-Engine/links/PixivData";
 
 

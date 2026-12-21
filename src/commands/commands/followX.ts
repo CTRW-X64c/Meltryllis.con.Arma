@@ -2,7 +2,7 @@ import { ChannelSelectMenuBuilder, ChatInputCommandInteraction, EmbedBuilder, Gu
 import i18next from "i18next";
 import { hasPermission } from "../../sys/zGears/mPermission";
 import { error, debug } from "../../sys/logging";
-import { addFollowTweet, checFollowUser, deleteFollowTweet, followTweetonGuild } from "../../sys/DB-Engine/links/followTweet";
+import { addFollowTweet, checFollowUser, deleteFollowTweet, followTweetonGuild } from "../../sys/DB-Engine/follows/followTweet";
 import { countItems } from "../../sys/DB-Engine/database";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 import { masterPerm } from "../../sys/zGears/auxiliares";

@@ -1,5 +1,5 @@
 import { ChannelSelectMenuBuilder, ChatInputCommandInteraction, EmbedBuilder, Guild, GuildTextBasedChannel, LabelBuilder, MessageFlags, ModalBuilder, ModalSubmitInteraction, RoleSelectMenuBuilder, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextChannel } from 'discord.js';
-import { addBD, delKCBD, getKCConfig, Kancolle } from '../../sys/DB-Engine/links/KancolleBD';
+import { addBD, delKCBD, getKCConfig } from '../../sys/DB-Engine/links/KancolleBD';
 import i18next from 'i18next';
 import { hasPermission } from '../../sys/zGears/mPermission';
 import { debug, error } from '../../sys/logging';
@@ -165,7 +165,11 @@ async function enableModal(i: ChatInputCommandInteraction) {
             launched: ntfANDsnd(ntfy.launched, snd.launched)
         };
 
-        await addBD(guild.id, cnfKC);
+        const okAdd = await addBD(guild.id, cnfKC);
+        if (!okAdd) {
+            await submitInt.editReply({ content: "❌ No se pudo guardar la configuración" });
+            return;
+        }
 
         const emb = new EmbedBuilder()
             .setTitle("Kancolle - Activado")
@@ -213,12 +217,12 @@ async function disable(interacciones: ChatInputCommandInteraction, guild: Guild)
 async function status(interacciones: ChatInputCommandInteraction, guild: Guild) {
     await interacciones.deferReply({ flags: MessageFlags.Ephemeral });
     try {
-        const cnfList = await getKCConfig(guild.id) as Kancolle[];
-        if (!cnfList || cnfList.length === 0) {
+        const cnfList = await getKCConfig(guild.id);
+        if (!cnfList) {
             await interacciones.editReply(i18next.t("commands:kancolle.interacciones.error_no_config"));
             return;
         }
-        const cnf = cnfList[0];
+        const cnf = cnfList;
         const emb = new EmbedBuilder()
             .setTitle(i18next.t("commands:kancolle.interacciones.status_embed_title"))
             .addFields(

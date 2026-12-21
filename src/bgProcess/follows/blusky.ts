@@ -1,50 +1,51 @@
 import { Client, GuildTextBasedChannel } from "discord.js";
-import { deleteBskyFollow, getAllBlueskya, updateBskyLastPost } from "../sys/DB-Engine/links/blueSkya";
-import { debug, error } from "../sys/logging";
-import { stillOn } from "../sys/zGears/auxiliares";
-import { outBGprocess } from "../sys/zGears/newAux";
+import { deleteBskyFollow, getGuildBSky, updateBskyLastPost } from "../../sys/DB-Engine/follows/blueSkya";
+import { debug, error } from "../../sys/logging";
+import { stillOn } from "../../sys/zGears/auxiliares";
+import { outBGprocess } from "../../sys/zGears/newAux";
 
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 // ===================== Engine ===================== //
-export async function bskyEngine(cli: Client): Promise<void> {
-    try {
-        const dta = await getAllBlueskya();
-        if (!dta || dta.length === 0) return;
-        // Kche
-        const kacheCh: Record<string, GuildTextBasedChannel | null> = {};
-        // BDelepa
-        const depurBD = async (guildy: string, idBDpos: number, idDelKach: string) => {
-            kacheCh[idDelKach] = null;
-            try {
-                await deleteBskyFollow({ gremio: guildy, id: idBDpos });
-                debug(`Borrando de la BD el Blueskya con ID: ${idBDpos} del server: ${guildy}`, "BG.bskyFollow");
-            } catch (e) { error(`Algo fallo en la BD ${e}`, "BG.bskyFollow"); }
-        };
-        // work
-        for (const bky of dta) {
-            const idKch = `${bky.guild_id}-${bky.chanel}`;
+export async function bskyEngine(idGuilds: string[], cli: Client): Promise<void> {
+    const kacheCh: Record<string, GuildTextBasedChannel | null> = {}; // Kche
+    const depurBD = async (guildy: string, idBDpos: number, idDelKach: string) => { // BDelepa
+        kacheCh[idDelKach] = null;
+        try {
+            await deleteBskyFollow({ gremio: guildy, id: idBDpos });
+            debug(`Borrando de la BD el Blueskya con ID: ${idBDpos} del server: ${guildy}`, "BG.bskyFollow");
+        } catch (e) { error(`Algo fallo en la BD ${e}`, "BG.bskyFollow"); }
+    };
 
-            let chToSend: GuildTextBasedChannel | null = null
-            if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
-            else {
-                const chekSrvCh = await stillOn({ cli, chkGuiId: bky.guild_id, chkChID: bky.chanel });
-                if (!chekSrvCh.ok) {
-                    if (chekSrvCh.erase) { await depurBD(bky.guild_id, bky.id, idKch); }
-                    continue;
+    for (const guild of idGuilds) {
+        const dta = await getGuildBSky(guild);
+        if (!dta || dta.length === 0) return;
+
+        for (const bky of dta) { // work
+            try {
+                const idKch = `${bky.guild_id}-${bky.chanel}`;
+
+                let chToSend: GuildTextBasedChannel | null = null
+                if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
+                else {
+                    const chekSrvCh = await stillOn({ cli, chkGuiId: bky.guild_id, chkChID: bky.chanel });
+                    if (!chekSrvCh.ok) {
+                        if (chekSrvCh.erase) { await depurBD(bky.guild_id, bky.id, idKch); }
+                        continue;
+                    }
+
+                    const ch = chekSrvCh.canale as GuildTextBasedChannel;
+                    kacheCh[idKch] = ch;
+                    chToSend = ch;
                 }
 
-                const ch = chekSrvCh.canale as GuildTextBasedChannel;
-                kacheCh[idKch] = ch;
-                chToSend = ch;
-            }
+                if (!chToSend) continue;
 
-            if (!chToSend) continue;
-
-            await wait(100);
-            await getFeed({ guild: bky.guild_id, ch: chToSend, lang: bky.lang, usrID: bky.bskyUserId, usrName: bky.bskyUserName, modo: bky.modo, lastPost: bky.lastPost }).catch(() => null);
+                await wait(100);
+                await getFeed({ guild: bky.guild_id, ch: chToSend, lang: bky.lang, usrID: bky.bskyUserId, usrName: bky.bskyUserName, modo: bky.modo, lastPost: bky.lastPost }).catch(() => null);
+            } catch (e) { error(`Fallo el bskyEngine ${e}`, "BG.bskyFollow") }
         }
-    } catch (e) { error(`Fallo el bskyEngine ${e}`, "BG.bskyFollow") }
+    }
 }
 
 //========================================== apiGet ========================================== //

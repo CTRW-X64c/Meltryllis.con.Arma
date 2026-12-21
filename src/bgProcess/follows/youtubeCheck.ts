@@ -1,28 +1,22 @@
 // src/client/coreCommands/youtubeCheck.ts
-import { error, debug } from '../sys/logging';
-import { getYouTubeFeeds, removeYouTubeFeed, updateYouTubeFeedLastVideo, YouTubeFeed } from '../sys/DB-Engine/links/Youtube';
+import { error, debug } from '../../sys/logging';
+import { getYouTubeFeeds, removeYouTubeFeed, updateYouTubeFeedLastVideo, YouTubeFeed } from '../../sys/DB-Engine/follows/Youtube';
 import { Client, GuildTextBasedChannel } from 'discord.js';
-import { outBGprocess } from '../sys/zGears/newAux';
-import { stillOn } from '../sys/zGears/auxiliares';
-import { callPost } from '../sys/zGears/_engineMeltApis';
+import { outBGprocess } from '../../sys/zGears/newAux';
+import { stillOn } from '../../sys/zGears/auxiliares';
+import { callPost } from '../../sys/zGears/_engineMeltApis';
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-const ytRun = "YOUTUBE"
 
 // Kaches
 const chKache = new Map<string, GuildTextBasedChannel>();
 const fastResponse = new Map<string, YT4API>();
-const isRunning = new Map<string, boolean>();
 
 // Inicializador de timer y espera al inicio.
-export async function startYoutubeService(client: Client) {
-  if (isRunning.has(ytRun)) return;
+export async function startYoutubeService(guildID: string[], client: Client) {
   try {
-    isRunning.set(ytRun, true);
-
-    const allGuilds = Array.from(client.guilds.cache.values());
-    for (const guild of allGuilds) {
-      const follow = await getYouTubeFeeds(guild.id).catch(() => null);
+    for (const guild of guildID) {
+      const follow = await getYouTubeFeeds(guild).catch(() => null);
       if (!follow || !follow.length) continue;
 
       await sender({ client, follow })
@@ -30,12 +24,10 @@ export async function startYoutubeService(client: Client) {
 
   } catch (e: any) { debug(`Youtube init Error ${e.message}`) }
   finally {
-    isRunning.clear();
     chKache.clear();
     fastResponse.clear();
   }
 }
-
 // SendPost
 async function sender(dta: { client: Client, follow: YouTubeFeed[] }) {
   for (const follow of dta.follow) {

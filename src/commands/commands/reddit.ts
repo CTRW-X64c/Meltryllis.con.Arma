@@ -1,6 +1,6 @@
 // src/Events-Commands/commands/reddit.ts
 import { ChannelSelectMenuBuilder, ChatInputCommandInteraction, EmbedBuilder, Guild, GuildTextBasedChannel, LabelBuilder, MessageFlags, ModalBuilder, ModalSubmitInteraction, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
-import { addRedditFeed, getRedditFeeds, removeRedditFeed, RedditFeed } from "../../sys/DB-Engine/links/Reddit";
+import { addRedditFeed, getRedditFeeds, removeRedditFeed, RedditFeed } from "../../sys/DB-Engine/follows/Reddit";
 import { error, debug } from "../../sys/logging";
 import { hasPermission } from "../../sys/zGears/mPermission";
 import i18next from "i18next";
@@ -133,7 +133,7 @@ async function SeguiRedditModal(i: ChatInputCommandInteraction) {
         }
 
         const existingFeeds = await getRedditFeeds(guild.id);
-        if (existingFeeds.some(feed => feed.subreddit_name.toLowerCase() === resourceName.toLowerCase())) {
+        if (existingFeeds && existingFeeds.some(feed => feed.subreddit_name.toLowerCase() === resourceName.toLowerCase())) {
             await submitInt.editReply({ content: i18next.t("commands:reddit.interacciones.duplicado", { a1: displayName }) });
             return;
         }
@@ -175,7 +175,7 @@ async function ListaReddit(interaction: ChatInputCommandInteraction, guild: Guil
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const feeds = await getRedditFeeds(guild.id);
 
-    if (feeds.length === 0) {
+    if (!feeds || feeds.length === 0) {
         await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.lista_vacia") });
         return;
     }

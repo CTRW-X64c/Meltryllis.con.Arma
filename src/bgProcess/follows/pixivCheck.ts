@@ -1,8 +1,8 @@
 import { Client, GuildTextBasedChannel } from "discord.js";
-import { deletePixi, getAllPixis, updatePixi } from "../sys/DB-Engine/links/PixivData";
-import { debug, error } from "../sys/logging";
-import { stillOn } from "../sys/zGears/auxiliares";
-import { outBGprocess } from "../sys/zGears/newAux";
+import { deletePixi, getAllPixis, updatePixi } from "../../sys/DB-Engine/links/PixivData";
+import { debug, error } from "../../sys/logging";
+import { stillOn } from "../../sys/zGears/auxiliares";
+import { outBGprocess } from "../../sys/zGears/newAux";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 let galleta: string | null = null;

@@ -1,60 +1,54 @@
 import { Client, GuildTextBasedChannel } from "discord.js"
-import { deleteFollowTweet, getAllFollowTweet, updateFollowTweet } from "../sys/DB-Engine/links/followTweet"
-import { debug, error } from "../sys/logging";
-import { bskyEngine } from "./blusky";
-import { stillOn } from "../sys/zGears/auxiliares";
-import { outBGprocess } from "../sys/zGears/newAux";
+import { deleteFollowTweet, followTweetonGuild, updateFollowTweet } from "../../sys/DB-Engine/follows/followTweet"
+import { debug, error } from "../../sys/logging";
+import { stillOn } from "../../sys/zGears/auxiliares";
+import { outBGprocess } from "../../sys/zGears/newAux";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-export async function initFolloX(C: Client): Promise<void> {
-    await wait(30_000);
-    tweEngine(C)
-}
-
 // ===================== Engine ===================== //
-export async function tweEngine(cli: Client): Promise<void> {
-    try {
-        const dta = await getAllFollowTweet();
-        if (!dta) return;
-        // Kche
-        const kacheCh: Record<string, GuildTextBasedChannel | null> = {};
-        // BDelepa
-        const depurBD = async (guildy: string, idBDpos: number, idDelKach: string) => {
-            kacheCh[idDelKach] = null;
-            try {
-                await deleteFollowTweet({ gremio: guildy, id: idBDpos });
-                debug(`Borrando de la BD el X/Twitter con ID: ${idBDpos} del server: ${guildy}`, "BG.TwitterFollow");
-            } catch (e) { error(`Algo fallo en la BD ${e}`, "BG.TwitterFollow"); }
-        };
-        // work
-        for (const X of dta) {
-            const { id, guild_id, canal, xUser, lastPost, lang, onlyMedia } = X;
-            const idKch = `${guild_id}-${canal}`;
+export async function initFolloX(guilds: string[], cli: Client): Promise<void> {
+    const kacheCh: Record<string, GuildTextBasedChannel | null> = {};  // Kche
+    const depurBD = async (guildy: string, idBDpos: number, idDelKach: string) => { // BDelepa
+        kacheCh[idDelKach] = null;
+        try {
+            await deleteFollowTweet({ gremio: guildy, id: idBDpos });
+            debug(`Borrando de la BD el X/Twitter con ID: ${idBDpos} del server: ${guildy}`, "BG.TwitterFollow");
+        } catch (e) { error(`Algo fallo en la BD ${e}`, "BG.TwitterFollow"); }
+    };
 
-            let chToSend: GuildTextBasedChannel | null = null;
-            if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
-            else {
-                const chekSrvCh = await stillOn({ cli, chkGuiId: guild_id, chkChID: canal });
-                if (!chekSrvCh.ok) {
-                    if (chekSrvCh.erase) { await depurBD(guild_id, id, idKch); }
-                    continue;
+    for (const guild of guilds) {
+        const dta = await followTweetonGuild(guild);
+        if (!dta) continue;
+
+        try { // work
+            for (const X of dta) {
+                const { id, guild_id, canal, xUser, lastPost, lang, onlyMedia } = X;
+                const idKch = `${guild_id}-${canal}`;
+
+                let chToSend: GuildTextBasedChannel | null = null;
+                if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
+                else {
+                    const chekSrvCh = await stillOn({ cli, chkGuiId: guild_id, chkChID: canal });
+                    if (!chekSrvCh.ok) {
+                        if (chekSrvCh.erase) { await depurBD(guild_id, id, idKch); }
+                        continue;
+                    }
+
+                    const ch = chekSrvCh.canale as GuildTextBasedChannel;
+                    kacheCh[idKch] = ch;
+                    chToSend = ch;
                 }
 
-                const ch = chekSrvCh.canale as GuildTextBasedChannel;
-                kacheCh[idKch] = ch;
-                chToSend = ch;
+                if (!chToSend) continue;
+
+                const newPost = await getting({ gremio: guild_id, userX: xUser, typeUserX: onlyMedia, lPost: lastPost }).catch(() => null);
+                if (!newPost) { continue }
+
+                msgSend({ ch: chToSend, guild: guild_id, tl: lang, xUser, lisTweets: newPost.lisTweets, lastPosID: newPost.lastPosID }).catch(() => null);
+                await wait(150)
             }
-
-            if (!chToSend) continue;
-
-            const newPost = await getting({ gremio: guild_id, userX: xUser, typeUserX: onlyMedia, lPost: lastPost }).catch(() => null);
-            if (!newPost) { continue }
-
-            msgSend({ ch: chToSend, guild: guild_id, tl: lang, xUser, lisTweets: newPost.lisTweets, lastPosID: newPost.lastPosID }).catch(() => null);
-            await wait(150)
-        }
-    } catch (e) { error(`Fallo el checkTwitterFollow ${e}`, "BG.TwitterFollow") }
-    await bskyEngine(cli)
+        } catch (e) { error(`Fallo el checkTwitterFollow ${e}`, "BG.TwitterFollow") }
+    }
 }
 
 // === msgSender === //

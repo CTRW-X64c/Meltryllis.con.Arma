@@ -1,39 +1,36 @@
 // src/client/coreCommands/redditCheck.ts
 import { Client, GuildTextBasedChannel } from 'discord.js';
-import { getAllRedditFeeds, updateRedditFeedLastPost, RedditFeed, removeRedditFeed } from '../sys/DB-Engine/links/Reddit';
-import { debug, error } from '../sys/logging';
-import { stillOn } from '../sys/zGears/auxiliares';
-import { outBGprocess } from '../sys/zGears/newAux';
-import { callPost, redditBG } from '../sys/zGears/_engineMeltApis';
+import { getRedditFeeds, updateRedditFeedLastPost, RedditFeed, removeRedditFeed } from '../../sys/DB-Engine/follows/Reddit';
+import { debug, error } from '../../sys/logging';
+import { stillOn } from '../../sys/zGears/auxiliares';
+import { outBGprocess } from '../../sys/zGears/newAux';
+import { callPost, redditBG } from '../../sys/zGears/_engineMeltApis';
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const minuts = 1_000 * 60, second = 1_000;
-let isRuning = false;
-export async function startRedditChecker(client: Client) {
-    if (isRuning) return;
-    isRuning = true;
-    try {
-        await wait(30 * second)
-        debug("[Reddit Checker]: Iniciando ciclo de revisión de feeds...");
-
-        const allFeeds = await getAllRedditFeeds() ?? [];
-        if (allFeeds.length === 0) return;
+export async function startRedditChecker(idGuilds: string[], client: Client) {
+    await wait(30 * second)
+    debug("[Reddit Checker]: Iniciando ciclo de revisión de feeds...");
+    for (const guild of idGuilds) {
+        const allFeeds = await getRedditFeeds(guild);
+        if (!allFeeds) continue;
 
         let timeRun = Date.now(), runsCount = 0;
         for (const feed of allFeeds) {
-            processSingleFeed(client, feed).catch((e: any) => { error(`[Reddit Checker]: Error en Feed: ${feed.subreddit_name} del Guild: ${feed.guild_id}, error: ${e.message}`) }).catch(() => null);
-            runsCount++;
+            try {
+                processSingleFeed(client, feed).catch((e: any) => { error(`[Reddit Checker]: Error en Feed: ${feed.subreddit_name} del Guild: ${feed.guild_id}, error: ${e.message}`) }).catch(() => null);
+                runsCount++;
 
-            if (runsCount >= 70) {
-                const lfTime = minuts - (Date.now() - timeRun);
-                const tiame = lfTime > 0 ? lfTime + minuts : 2 * minuts;
-                await wait(tiame);
-                timeRun = Date.now();
-                runsCount = 0;
-            }
+                if (runsCount >= 70) {
+                    const lfTime = minuts - (Date.now() - timeRun);
+                    const tiame = lfTime > 0 ? lfTime + minuts : 2 * minuts;
+                    await wait(tiame);
+                    timeRun = Date.now();
+                    runsCount = 0;
+                }
+            } catch (e) { error(`[Reddit Checker]: Error en el ciclo principal del checker: ${e} `) }
         }
-    } catch (e) { error(`[Reddit Checker]: Error en el ciclo principal del checker: ${e} `) }
-    finally { isRuning = false }
+    }
 }
 
 /* ====================================== Process  ====================================== */
