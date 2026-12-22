@@ -48,7 +48,7 @@ export async function preLoadReddit(guildIds: string[]) {
   for (const id of guildIds) sysKche.set(id, grouped.get(id) ?? null);
 
   const endRun = Date.now();
-  info(`[Reddit-BD]: Pre-carga completada. ⏱️ Tiempo: ${endRun - startRun}ms`, "Database");
+  info(`[Reddit-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "Database");
 }
 
 // ===== GET ===== // 

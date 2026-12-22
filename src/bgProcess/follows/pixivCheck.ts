@@ -1,24 +1,17 @@
 import { Client, GuildTextBasedChannel } from "discord.js";
-import { deletePixi, getAllPixis, updatePixi } from "../../sys/DB-Engine/links/PixivData";
+import { deletePixi, guildPixiFollow, updatePixi } from "../../sys/DB-Engine/follows/PixivData";
 import { debug, error } from "../../sys/logging";
 import { stillOn } from "../../sys/zGears/auxiliares";
 import { outBGprocess } from "../../sys/zGears/newAux";
+import { newTimmerService } from "../../sys/zGears/_managerServices";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-let galleta: string | null = null;
-export async function initPixivCheck(cli: Client) {
-    galleta = process.env.PIXIV_COOKIE ? `PHPSESSID=${process.env.PIXIV_COOKIE}` : null;
-    if (!galleta) { error("❌ No se encontro la cookie de Pixiv", "BG.PixivFollow"); return };
-    await wait(30_000)
-    enginePixi(cli);
-    setInterval(async () => enginePixi(cli), 1_000 * 60 * 30) // 30 minutos; para evitar ratelimit este no se podra modificar
-    debug("✅ Inicaido el sistema PixivFollow")
-}
 
 // ============================================================== core ============================================================== //
 interface apichek {
     id: number,
     ch: GuildTextBasedChannel,
+    galleta: string,
     guild: string,
     pUser: string,
     pUserName: string,
@@ -32,44 +25,52 @@ interface apichek {
     }
 }
 
-async function enginePixi(cli: Client) {
-    try {
-        const data = await getAllPixis()
-        if (!data.length) return;
-        // kche
-        const kacheCh: Record<string, GuildTextBasedChannel | null> = {};
-        // BDelepa
-        const depurBD = async (guildy: string, idBDpos: number, idDelKach: string) => {
-            kacheCh[idDelKach] = null;
-            try {
-                await deletePixi({ gldPi: guildy, idPi: idBDpos });
-                debug(`Borrando de la BD el Pixiv con ID: ${idBDpos} del server: ${guildy}`, "BG.PixivFollow");
-            } catch (e) { error(`Algo fallo en la BD ${e}`, "BG.PixivFollow"); }
-        };
-        // work
-        for (const pixi of data) {
-            const idKch = `${pixi.guild_id}-${pixi.chGuild}`;
+export async function initPixivCheck(idGuilds: string[], cli: Client) {
+    const galleta = process.env.PIXIV_COOKIE ? `PHPSESSID=${process.env.PIXIV_COOKIE}` : null;
+    if (!galleta) {
+        const disble = await newTimmerService("pixiv", 0, cli);
+        error(`❌ No se encontro la cookie de Pixiv, ACCION: ${disble}`, "BG.PixivFollow");
+        return;
+    };
 
-            let chToSend: GuildTextBasedChannel | null = null;
-            if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
-            else {
-                const chekSrvCh = await stillOn({ cli, chkGuiId: pixi.guild_id, chkChID: pixi.chGuild });
-                if (!chekSrvCh.ok) {
-                    if (chekSrvCh.erase) { await depurBD(pixi.guild_id, pixi.id, idKch); }
-                    continue;
+    const kacheCh: Record<string, GuildTextBasedChannel | null> = {}; // kche
+    const depurBD = async (guildy: string, idBDpos: number, idDelKach: string) => { // BDelepa
+        kacheCh[idDelKach] = null;
+        try {
+            await deletePixi({ gldPi: guildy, idPi: idBDpos });
+            debug(`Borrando de la BD el Pixiv con ID: ${idBDpos} del server: ${guildy}`, "BG.PixivFollow");
+        } catch (e) { error(`Algo fallo en la BD ${e}`, "BG.PixivFollow"); }
+    };
+
+    for (const pGuild of idGuilds) {
+        const data = await guildPixiFollow(pGuild)
+        if (!data || data.length === 0) continue;
+
+        for (const pixi of data) { // work
+            try {
+                const idKch = `${pixi.guild_id}-${pixi.chGuild}`;
+
+                let chToSend: GuildTextBasedChannel | null = null;
+                if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
+                else {
+                    const chekSrvCh = await stillOn({ cli, chkGuiId: pixi.guild_id, chkChID: pixi.chGuild });
+                    if (!chekSrvCh.ok) {
+                        if (chekSrvCh.erase) { await depurBD(pixi.guild_id, pixi.id, idKch); }
+                        continue;
+                    }
+
+                    const ch = chekSrvCh.canale as GuildTextBasedChannel;
+                    kacheCh[idKch] = ch;
+                    chToSend = ch;
                 }
 
-                const ch = chekSrvCh.canale as GuildTextBasedChannel;
-                kacheCh[idKch] = ch;
-                chToSend = ch;
-            }
+                if (!chToSend) continue;
 
-            if (!chToSend) continue;
-
-            await wait(300);
-            await proccesData({ id: pixi.id, guild: pixi.guild_id, ch: chToSend, pUser: pixi.pixiUser, pUserName: pixi.pixiUserName, iOn: pixi.illustOn, mOn: pixi.mangaOn, nOn: pixi.novelOn, lastPost: { illust: pixi.lstPostIllust, manga: pixi.lstPostManga, novel: pixi.lstPostNovel } }).catch(() => null);
+                await wait(300);
+                await proccesData({ id: pixi.id, guild: pixi.guild_id, ch: chToSend, galleta, pUser: pixi.pixiUser, pUserName: pixi.pixiUserName, iOn: pixi.illustOn, mOn: pixi.mangaOn, nOn: pixi.novelOn, lastPost: { illust: pixi.lstPostIllust, manga: pixi.lstPostManga, novel: pixi.lstPostNovel } }).catch(() => null);
+            } catch (e) { error(`Fallo el checkPixivFollow ${e}`, "BG.PixivFollow") }
         }
-    } catch (e) { error(`Fallo el checkPixivFollow ${e}`, "BG.PixivFollow") }
+    }
 }
 
 // ============================================================== Prosses ============================================================== //
@@ -88,7 +89,7 @@ async function proccesData(dta: apichek) {
         headers: {
             'Referer': 'https://www.pixiv.net/',
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Cookie': galleta!
+            'Cookie': dta.galleta
         }
     }
 

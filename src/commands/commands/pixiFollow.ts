@@ -1,7 +1,7 @@
 import { SlashCommandBuilder, PermissionFlagsBits, ChatInputCommandInteraction, MessageFlags, ChannelSelectMenuBuilder, LabelBuilder, ModalBuilder, ModalSubmitInteraction, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle, EmbedBuilder, Guild } from "discord.js";
 import i18next from "i18next";
 import { hasPermission } from "../../sys/zGears/mPermission";
-import { addPixiFollow, deletePixi, guildPixiFollow } from "../../sys/DB-Engine/links/PixivData";
+import { addPixiFollow, deletePixi, guildPixiFollow } from "../../sys/DB-Engine/follows/PixivData";
 import { masterPerm } from "../../sys/zGears/auxiliares";
 import { countItems } from "../../sys/DB-Engine/database";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";

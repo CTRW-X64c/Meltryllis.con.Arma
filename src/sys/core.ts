@@ -18,7 +18,6 @@ import registerIOevent from "./zGears/IO-Server";
 import { initNoEveryone } from "../bgProcess/noEvery";
 import { startServices } from "./zGears/_managerServices";
 import { initKC } from "../bgProcess/KanCron";
-import { initPixivCheck } from "../bgProcess/follows/pixivCheck";
 import { msgLogs } from "../bgProcess/logMsg";
 
 /*========= Inicializadores =========*/
@@ -42,6 +41,7 @@ async function main(): Promise<void> {
             const sld = await startListDomains()
             if (sld) {
                 startUrlStatusManager();
+                await startServices(client);
                 startEmbedService(client);
                 info("Servicio de embed inicializado")
             } else { error("❌ ERROR AL INICIAR EL SISTEMA DE EMBEDDING!!") }
@@ -52,8 +52,6 @@ async function main(): Promise<void> {
             await startStatusRotation(client);
             await initNoEveryone();
             initKC(client);
-            startServices(client);
-            initPixivCheck(client);
             msgLogs(client);
         } else {
             error("❌ La BD no arranco, bye bye~");

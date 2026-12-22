@@ -46,7 +46,7 @@ export async function preLoadYT(guildIds: string[]) {
   for (const id of guildIds) sysKche.set(id, grouped.get(id) ?? null);
 
   const endRun = Date.now();
-  info(`[Youtube-BD]: Pre-carga completada. ⏱️ Tiempo: ${endRun - startRun}ms`, "Database");
+  info(`[Youtube-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "Database");
 }
 
 // ===== GET ===== // 

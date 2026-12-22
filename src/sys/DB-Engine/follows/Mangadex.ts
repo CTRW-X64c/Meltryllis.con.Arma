@@ -48,7 +48,7 @@ export async function preLoadDex(guildIds: string[]) {
   for (const id of guildIds) sysKche.set(id, grouped.get(id) ?? null);
 
   const endRun = Date.now();
-  info(`[MD-BD]: Pre-carga completada. ⏱️ Tiempo: ${endRun - startRun}ms`, "MD-BD");
+  info(`[MD-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "MD-BD");
 }
 
 // ============ GET DEX ============ //

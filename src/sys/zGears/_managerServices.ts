@@ -13,10 +13,25 @@ import { preLoadFollowTweet } from "../DB-Engine/follows/followTweet";
 import { initFolloX } from "../../bgProcess/follows/followTweet";
 import { preLoadBsky } from "../DB-Engine/follows/blueSkya";
 import { bskyEngine } from "../../bgProcess/follows/blusky";
+import { preLoadPixi } from "../DB-Engine/follows/PixivData";
+import { initPixivCheck } from "../../bgProcess/follows/pixivCheck";
 
 // ====== caso de añadir mas serv ====== //
-const vServices = ["youtube", "mangadex", "reddit", "twitter", "basky"];
-export type chkServices = "youtube" | "mangadex" | "reddit" | "twitter" | "basky";
+const vServices = ["youtube", "mangadex", "reddit", "twitter", "basky", "pixiv"];
+export type chkServices = "youtube" | "mangadex" | "reddit" | "twitter" | "basky" | "pixiv";
+
+async function initLoaders(guildsId: string[]) {
+    try {
+        await Promise.all([
+            preLoadDex(guildsId).catch((e) => error(`_engineMeltApis: Fallo Mangadex Preload, Error: ${e.message}`)),
+            preLoadReddit(guildsId).catch((e) => error(`_engineMeltApis: Fallo Reddit Preload, Error: ${e.message}`)),
+            preLoadFollowTweet(guildsId).catch((e) => error(`_engineMeltApis: Fallo FollowTweet Preload, Error: ${e.message}`)),
+            preLoadBsky(guildsId).catch((e) => error(`_engineMeltApis: Fallo Bluesky Preload, Error: ${e.message}`)),
+            preLoadYT(guildsId).catch((e) => error(`_engineMeltApis: Fallo Youtube Preload, Error: ${e.message}`)),
+            preLoadPixi(guildsId).catch((e) => error(`_engineMeltApis: Fallo Pixiv Preload, Error: ${e.message}`))
+        ]);
+    } catch (e: any) { error(`Fallos initLoaders ${e.message}`) }
+}
 
 // =========================== MasterFollows =========================== //
 const timSrv = new Map<chkServices, NodeJS.Timeout>()
@@ -102,6 +117,15 @@ async function masterFollows(service: chkServices, client: Client) {
             finally { isRun.delete(service) }
             return;
 
+        case "pixiv":
+            try {
+                if (isRun.get(service)) return;
+                isRun.set(service, true);
+                await initPixivCheck(idsGuilds, client)
+            } catch (e) { error(`fallo serivico ${service}, Error: ${e}`) }
+            finally { isRun.delete(service) }
+            return;
+
         default:
             warn(`No existe un servicio registrado con ese nombre ${service}`)
     }
@@ -115,6 +139,7 @@ const envKeys: Record<chkServices, string | undefined> = {
     reddit: process.env.REDDIT_CHECK_TIMMER,
     twitter: process.env.TWITTER_CHECK_TIMMER,
     basky: process.env.BASKY_CHECK_TIMMER,
+    pixiv: process.env.PIXIV_CHECK_TIMMER
 };
 
 export async function startServices(client: Client) {
@@ -131,11 +156,7 @@ export async function startServices(client: Client) {
         for (const fila of (timmerBD as any[])) { bdTimmers.set(fila.service, fila.timmer); }
         // seccion preLoad kche
         const guildsId = allGuilds.map((g) => g.id)
-        await preLoadDex(guildsId).catch((e) => { error(`_engineMeltApis: Fallo Mangadex Preload, Error: ${e.message}`); });
-        await preLoadReddit(guildsId).catch((e) => { error(`_engineMeltApis: Fallo Reddit Preload, Error: ${e.message}`); });
-        await preLoadFollowTweet(guildsId).catch((e) => { error(`_engineMeltApis: Fallo FollowTweet Preload, Error: ${e.message}`); });
-        await preLoadBsky(guildsId).catch((e) => { error(`_engineMeltApis: Fallo Bluesky Preload, Error: ${e.message}`); });
-        await preLoadYT(guildsId).catch((e) => { error(`_engineMeltApis: Fallo Youtube Preload, Error: ${e.message}`); });
+        await initLoaders(guildsId)
         // ignit
         for (const serv of vServices) {
             const vServ = turnStr(serv)
@@ -147,7 +168,7 @@ export async function startServices(client: Client) {
             const envTimmer = envVal ? parseInt(envVal, 10) : NaN;
             const fTimmer = bdTimmers.get(vServ) ?? envTimmer;
 
-            if (!isNaN(fTimmer) && (fTimmer >= minTim || fTimmer === 0)) bdTimmers.set(serv, fTimmer);
+            if (!isNaN(fTimmer) && (fTimmer >= minTim || fTimmer === 0)) bdTimmers.set(vServ, fTimmer);
             else bdTimmers.set(vServ, defaulTim);
 
             const mTimmer = bdTimmers.get(vServ)!;
@@ -161,7 +182,6 @@ export async function newTimmerService(srv: string, time: number, client: Client
     try {
         const vSrv = turnStr(srv);
         if (!vSrv) return `❌${srv} no es un servicio valido, \nSercivios validos: ${vServices.join(", ")}`;
-        if (!vServices.includes(vSrv)) { return "❌ ¡No existe un servicio registrado con ese nombre!"; }
         if (time < minTim && time !== 0) { return `⚠️ El timer mínimo configurado debe ser igual o mayor a ${minTim} minutos.`; }
 
         const pool = await getPool();
@@ -173,7 +193,7 @@ export async function newTimmerService(srv: string, time: number, client: Client
         bdTimmers.set(vSrv, time);
         runService(vSrv, time, client);
 
-        return `✅ Timer de **${srv}** ${time > 0 ? `actualizado a **${time} minutos** y reiniciado.` : "desactivado por completo."}`;
+        return `✅ Timer de **${vSrv}** ${time > 0 ? `actualizado a **${time} minutos** y reiniciado.` : "desactivado por completo."}`;
     } catch (e) {
         error(`[_managerServices]: Ocurrió un error en el comando dinámico de timers: ${e}`);
         return `❌ Ocurrió un error interno al establecer el timer: ${e}`;
@@ -185,7 +205,7 @@ export async function restartService(srv: string, cli: Client): Promise<string> 
     if (!vSrv) return `❌${srv} no es un servicio valido, \nSercivios validos: ${vServices.join(", ")}`;
     if (!bdTimmers.has(vSrv)) return `❌ No existe un timemer establecido para ${srv}`;
 
-    runService(vSrv, bdTimmers.get(srv)!, cli)
+    runService(vSrv, bdTimmers.get(vSrv)!, cli);
     return `✅ Se forzo la ejecucion de ${srv}`
 };
 
@@ -199,7 +219,7 @@ export async function restore(srv: string, cli: Client): Promise<string> {
 
         const envVal = envKeys[vSrv];
         const envTimmer = envVal ? parseInt(envVal, 10) : NaN;
-        const dTime = (!isNaN(envTimmer) && (envTimmer >= 10 || envTimmer === 0)) ? envTimmer : defaulTim;
+        const dTime = (!isNaN(envTimmer) && (envTimmer >= minTim || envTimmer === 0)) ? envTimmer : defaulTim;
 
         bdTimmers.set(vSrv, dTime);
         runService(vSrv, dTime, cli);

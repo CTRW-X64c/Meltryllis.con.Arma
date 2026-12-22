@@ -49,7 +49,7 @@ export async function preLoadFollowTweet(guildIds: string[]) {
     for (const id of guildIds) sysKche.set(id, grouped.get(id) ?? null);
 
     const endRun = Date.now();
-    info(`[Twitter-BD]: Pre-carga completada. ⏱️ Tiempo: ${endRun - startRun}ms`, "Twitter-BD");
+    info(`[Twitter-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "Twitter-BD");
 }
 
 // ============ GET ============ //

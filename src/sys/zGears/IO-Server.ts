@@ -17,7 +17,7 @@ import { removeGuildLimits } from "../DB-Engine/links/noRules";
 import { delKCBD } from "../DB-Engine/links/KancolleBD";
 import { deleteFollowTweetByGuild } from "../DB-Engine/follows/followTweet";
 import { bdEraseBlueSky } from "../DB-Engine/follows/blueSkya";
-import { erasePixi } from "../DB-Engine/links/PixivData";
+import { erasePixi } from "../DB-Engine/follows/PixivData";
 
 
 /* ================================================ Inicializacion de cliente ================================================ */
