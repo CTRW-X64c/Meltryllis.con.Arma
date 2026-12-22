@@ -4,15 +4,15 @@ import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { debug, error, info } from "../../logging";
 
 export interface MangadexFeed {
-  id: number;
-  guild_id: string;
-  channel_id: string;
-  RSS_manga: string;
-  mangaUrl: string;
+  id: number,
+  guild_id: string,
+  channel_id: string,
+  RSS_manga: string,
+  mangaUrl: string,
   language: string;
-  manga_title: string;
-  last_chapter: string | null;
-  created_at: Date;
+  manga_title: string,
+  last_chapter: string | null,
+  created_at: Date
 }
 
 const sysKche = new Map<string, MangadexFeed[] | null>();
@@ -48,13 +48,14 @@ export async function preLoadDex(guildIds: string[]) {
   for (const id of guildIds) sysKche.set(id, grouped.get(id) ?? null);
 
   const endRun = Date.now();
-  info(`[MD-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "MD-BD");
+  info(`[MDex-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "MD-BD");
 }
 
 // ============ GET DEX ============ //
 export async function getMangadexFeeds(guildId: string): Promise<MangadexFeed[] | null> {
   const kche = sysKche.get(guildId)
   if (kche !== undefined) return kche;
+  debug(`[MDex-BD]: No se encontro cache para ${guildId}, generando nueva`)
 
   try {
     const pool = await getPool();
@@ -75,8 +76,6 @@ export async function getMangadexFeeds(guildId: string): Promise<MangadexFeed[] 
       created_at: new Date(row.created_at)
     }));
 
-    debug(`[BD.Mangadex] Caché actualizada para guild: ${guildId} (${feeds.length} feeds)`, "Database");
-
     if (feeds.length > 0) {
       sysKche.set(guildId, feeds);
       return feeds;
@@ -86,7 +85,7 @@ export async function getMangadexFeeds(guildId: string): Promise<MangadexFeed[] 
     };
 
   } catch (err) {
-    error(`[BD.Mangadex] Error al cargar feeds: ${err}`, "Database");
+    error(`[MDex-BD]: Error al cargar feeds: ${err}`, "Database");
     return null;
   }
 }
@@ -111,9 +110,10 @@ export async function AddMangadexFeed(feed: Omit<MangadexFeed, 'id' | 'created_a
       await getMangadexFeeds(feed.guild_id)
     }
 
+    debug(`[MDex-BD]: Se agrego/actualizo feed de ${feed.guild_id}`)
     return true
   } catch (err) {
-    error(`[BD.Mangadex] Error al agregar/actualizar feed: ${err}`, "Database");
+    error(`[MDex-BD]: Error al agregar/actualizar feed: ${err}`, "Database");
     return false
   }
 }
@@ -135,7 +135,7 @@ export async function updateMangadexFeedLastChapter(id: number, lastChapter: str
 
     debug(`[BD.Mangadex] Último capítulo actualizado para feed ${id} en guild: ${guildId}`, "Database");
   } catch (err) {
-    error(`[BD.Mangadex] Error al actualizar feed: ${err}`, "Database");
+    error(`[MDex-BD]: Error al actualizar feed: ${err}`, "Database");
     throw err;
   }
 }
@@ -160,14 +160,14 @@ export async function removeMangadexFeed(guildId: string, feedId: number): Promi
           sysKche.set(guildId, feed);
         }
       }
-      debug(`[BD.Mangadex] Feed ID ${feedId} eliminado en guild ${guildId}`, "Database");
+      debug(`[MDex-BD]: Feed ID ${feedId} eliminado en guild ${guildId}`, "Database");
       return true;
     }
 
-    debug(`[BD.Mangadex] No se encontró feed ID ${feedId} en guild ${guildId} para eliminar`, "Database");
+    debug(`[MDex-BD]: No se encontró feed ID ${feedId} en guild ${guildId} para eliminar`, "Database");
     return false;
   } catch (err) {
-    error(`[BD.Mangadex] Error al eliminar feed: ${err}`, "Database");
+    error(`[MDex-BD]: Error al eliminar feed: ${err}`, "Database");
     throw err;
   }
 }
@@ -182,8 +182,8 @@ export async function delleteAllMangadexConfig(guildId: string): Promise<void> {
     );
 
     sysKche.set(guildId, null)
-    debug(`[BD.Mangadex] Invalidando caché del guild: ${guildId}`, "Database");
+    debug(`[MDex-BD]: Invalidando caché del guild: ${guildId}`, "Database");
   } catch (err) {
-    error(`[BD.Mangadex] Error al borrar las configuraciones de guild: ${guildId} Error: ${err}`, "Database");
+    error(`[MDex-BD]: Error al borrar las configuraciones de guild: ${guildId} Error: ${err}`, "Database");
   }
 }

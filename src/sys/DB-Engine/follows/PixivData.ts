@@ -1,5 +1,5 @@
 import { RowDataPacket } from "mysql2";
-import { error, info } from "../../logging";
+import { debug, error, info } from "../../logging";
 import getPool from "../database";
 
 interface PixiData {
@@ -15,7 +15,7 @@ interface PixiData {
     novelOn: boolean,
     lstPostNovel: string | null,
     addby: string,
-    created_at: Date;
+    created_at: Date
 }
 
 const sysKche = new Map<string, PixiData[] | null>();
@@ -62,6 +62,7 @@ export async function preLoadPixi(guildIds: string[]) {
 export async function guildPixiFollow(guild: string): Promise<PixiData[] | null> {
     const kche = sysKche.get(guild);
     if (kche !== undefined) return kche;
+    debug(`[Pixiv-BD]: No se encontro cache para ${guild}, generando nueva`)
 
     try {
         const pool = await getPool()
@@ -105,9 +106,10 @@ export async function addPixiFollow(dta: Omit<PixiData, "id" | "created_at" | "l
             }
         };
 
+        debug(`[Pixiv-BD]: se añadio/actualizo la cache de ${dta.guild_id}`)
         return true;
     } catch (e: any) {
-        error(e.message)
+        error(`[Pixiv-BD]: Fallo al añadir/actualizar follow en ${dta.guild_id} | Error: ${e.message}`)
         return false;
     }
 }
@@ -128,9 +130,10 @@ export async function deletePixi(dta: delFoll) {
             else sysKche.set(dta.gldPi, null);
         }
 
+        debug(`[Pixiv-BD]: se borro el follow del servidor ${dta.gldPi}`)
         return true;
     } catch (e: any) {
-        error(e.message);
+        error(`[Pixiv-BD]: Error al borrar follow del server ${dta.gldPi} | Error: ${e.message}`)
         return false;
     }
 }
@@ -150,8 +153,10 @@ export async function updatePixi(guild: string, pixiUser: string, lstPostIllust:
                 exist.lstPostNovel = lstPostNovel;
             }
         }
+
+        debug(`[Pixiv-BD]: se actualizo lastPost de ${guild}`)
     } catch (e: any) {
-        error(e.message)
+        error(`[Pixiv-BD]: Error al actualizar lastpost del servidor ${guild} | Error: ${e.message}`)
     }
 }
 
@@ -161,8 +166,10 @@ export async function erasePixi(guildo: string) {
     try {
         await pool.query(`DELETE FROM pixivdata WHERE guild_id = ?`, [guildo])
         sysKche.set(guildo, null)
-    } catch (e) {
-        error(`Fallo borrar los seguidores de pixiv del servidor: ${guildo} ${e} `)
+
+        debug(`[Pixiv-BD]: Se borraron los follows de pixiv del servidor: ${guildo}`)
+    } catch (e: any) {
+        error(`[Pixiv-BD]: Fallo borrar los follows de pixiv del servidor: ${guildo} | Error: ${e.message} `)
     }
 }
 

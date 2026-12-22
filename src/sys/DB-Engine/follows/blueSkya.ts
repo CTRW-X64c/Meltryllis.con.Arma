@@ -1,5 +1,5 @@
 import { RowDataPacket } from "mysql2";
-import { error, info } from "../../logging";
+import { debug, error, info } from "../../logging";
 import getPool from "../database";
 
 interface bsky {
@@ -48,13 +48,14 @@ export async function preLoadBsky(guildIds: string[]) {
     for (const id of guildIds) sysKche.set(id, grouped.get(id) ?? null);
 
     const endRun = Date.now();
-    info(`[blueSkya-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "Database");
+    info(`[BSKY-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "Database");
 }
 
 // ===== GET ===== // 
 export async function getGuildBSky(guild: string): Promise<bsky[] | null> {
     const kche = sysKche.get(guild);
     if (kche !== undefined) return kche
+    debug(`[BSKY-BD]: No se encontro cache para ${guild}, generando nueva`)
 
     try {
         const pool = await getPool();
@@ -70,7 +71,7 @@ export async function getGuildBSky(guild: string): Promise<bsky[] | null> {
         }
 
     } catch (e: any) {
-        error(`Falló la recuperación de datos de blueskya: ${e.message}`, "DB.blueskya");
+        error(`[BSKY-BD]: Falló la recuperación de datos de blueskya: ${e.message}`, "DB.blueskya");
         return null;
     }
 }
@@ -95,8 +96,9 @@ export async function addFollowBSky(dta: Omit<bsky, "id" | "created_at" | "lastP
             await getGuildBSky(dta.guild_id);
         }
 
+        debug(`[BSKY-BD]: Follow agregado o actualizado correctamente, Guild: ${dta.guild_id}`, "Database")
         return true
-    } catch (e: any) { error(`Error al añadir el seguimiento de blueskya: ${e.message}`, "DB.blueskya"); return false }
+    } catch (e: any) { error(`[BSKY-BD]: Error al añadir el seguimiento de blueskya: ${e.message}`, "DB.blueskya"); return false }
 
 }
 
@@ -116,8 +118,9 @@ export async function deleteBskyFollow(dta: delInt) {
             else sysKche.set(dta.gremio, null)
         }
 
+        debug(`[BSKY-BD]: Follow eliminado correctamente, Guild: ${dta.gremio}`, "Database")
         return true
-    } catch (e: any) { error(`Error al eliminar el seguimiento de blueskya: ${e.message}`, "DB.blueskya"); return false }
+    } catch (e: any) { error(`[BSKY-BD]: Error al eliminar el seguimiento de blueskya: ${e.message}`, "DB.blueskya"); return false }
 }
 
 // ===== UPDATE LAST ===== // 
@@ -132,7 +135,9 @@ export async function updateBskyLastPost(dta: updatePost) {
         if (kche && oldDta) {
             oldDta.lastPost = dta.post_id;
         }
-    } catch (e: any) { error(`Error al actualizar el último post de blueskya: ${e.message}`, "DB.blueskya") }
+
+        debug(`[BSKY-BD]: Post actualizado correctamente, Guild: ${dta.guild_id}`, "Database")
+    } catch (e: any) { error(`[BSKY-BD]: Error al actualizar el último post de blueskya: ${e.message}`, "DB.blueskya") }
 }
 
 // ===== DELLETE ALL ===== // 
@@ -141,8 +146,10 @@ export async function bdEraseBlueSky(guildo: string) {
     try {
         await pool.query(`DELETE FROM blueskya WHERE guild_id = ?`, [guildo])
         sysKche.set(guildo, null)
+
+        debug(`[BSKY-BD]: Todos los follows de blueskya borrados correctamente, Guild: ${guildo}`, "Database")
     } catch (e) {
-        error(`Fallo borrar los seguidores de bsky del servidor: ${guildo} ${e} `)
+        error(`[BSKY-BD]: Fallo borrar los seguidores de bsky del servidor: ${guildo} | Error: ${e} `)
     }
 }
 

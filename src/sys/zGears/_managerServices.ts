@@ -17,20 +17,31 @@ import { preLoadPixi } from "../DB-Engine/follows/PixivData";
 import { initPixivCheck } from "../../bgProcess/follows/pixivCheck";
 
 // ====== caso de añadir mas serv ====== //
-const vServices = ["youtube", "mangadex", "reddit", "twitter", "basky", "pixiv"];
-export type chkServices = "youtube" | "mangadex" | "reddit" | "twitter" | "basky" | "pixiv";
+const vServices = ["mangadex", "reddit", "twitter", "basky", "youtube", "pixiv"];
+type chkServices = "mangadex" | "reddit" | "twitter" | "basky" | "youtube" | "pixiv";
 
 async function initLoaders(guildsId: string[]) {
     try {
-        await Promise.all([
-            preLoadDex(guildsId).catch((e) => error(`_engineMeltApis: Fallo Mangadex Preload, Error: ${e.message}`)),
-            preLoadReddit(guildsId).catch((e) => error(`_engineMeltApis: Fallo Reddit Preload, Error: ${e.message}`)),
-            preLoadFollowTweet(guildsId).catch((e) => error(`_engineMeltApis: Fallo FollowTweet Preload, Error: ${e.message}`)),
-            preLoadBsky(guildsId).catch((e) => error(`_engineMeltApis: Fallo Bluesky Preload, Error: ${e.message}`)),
-            preLoadYT(guildsId).catch((e) => error(`_engineMeltApis: Fallo Youtube Preload, Error: ${e.message}`)),
-            preLoadPixi(guildsId).catch((e) => error(`_engineMeltApis: Fallo Pixiv Preload, Error: ${e.message}`))
+        const inits = await Promise.allSettled([
+            preLoadDex(guildsId),
+            preLoadReddit(guildsId),
+            preLoadFollowTweet(guildsId),
+            preLoadBsky(guildsId),
+            preLoadYT(guildsId),
+            preLoadPixi(guildsId)
         ]);
-    } catch (e: any) { error(`Fallos initLoaders ${e.message}`) }
+
+        const fails: string[] = [];
+        inits.forEach((X, i) => {
+            if (X.status === "rejected") {
+                const initFail = vServices[i];
+                fails.push(initFail);
+                error(`_engineMeltApis: Fallo ${initFail} Preload, Error: ${X.reason?.message ?? X.reason}`);
+            }
+        });
+
+        info(`Inits: ${fails.length > 0 ? `❌ Algunos fallaron: ${fails.join(", ")}` : '✅ Todos precargaron correctamente'}`);
+    } catch (e: any) { error(`Fallos initLoaders ${e.message}`); }
 }
 
 // =========================== MasterFollows =========================== //
@@ -203,10 +214,12 @@ export async function newTimmerService(srv: string, time: number, client: Client
 export async function restartService(srv: string, cli: Client): Promise<string> {
     const vSrv = turnStr(srv);
     if (!vSrv) return `❌${srv} no es un servicio valido, \nSercivios validos: ${vServices.join(", ")}`;
-    if (!bdTimmers.has(vSrv)) return `❌ No existe un timemer establecido para ${srv}`;
 
-    runService(vSrv, bdTimmers.get(vSrv)!, cli);
-    return `✅ Se forzo la ejecucion de ${srv}`
+    const okTimm = bdTimmers.get(vSrv)
+    if (!okTimm) return `❌ No existe un timemer establecido para ${vSrv}`;
+
+    runService(vSrv, okTimm, cli);
+    return `✅ Se forzo la ejecucion de ${vSrv}`
 };
 
 export async function restore(srv: string, cli: Client): Promise<string> {

@@ -4,14 +4,14 @@ import getPool from "../database";
 import { debug, error, info } from "../../logging";
 
 export interface YouTubeFeed {
-  id: number;
-  guild_id: string;
-  channel_id: string;
-  youtube_channel_id: string;
-  youtube_channel_name: string;
-  rss_url: string;
-  last_video_id: string | null;
-  created_at: Date;
+  id: number,
+  guild_id: string,
+  channel_id: string,
+  youtube_channel_id: string,
+  youtube_channel_name: string,
+  rss_url: string,
+  last_video_id: string | null,
+  created_at: Date
 }
 
 const sysKche = new Map<string, YouTubeFeed[] | null>();
@@ -46,13 +46,14 @@ export async function preLoadYT(guildIds: string[]) {
   for (const id of guildIds) sysKche.set(id, grouped.get(id) ?? null);
 
   const endRun = Date.now();
-  info(`[Youtube-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "Database");
+  info(`[YT-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "Database");
 }
 
 // ===== GET ===== // 
 export async function getYouTubeFeeds(guildId: string): Promise<YouTubeFeed[] | null> {
   const kche = sysKche.get(guildId)
   if (kche !== undefined) return kche;
+  debug(`[YT-BD]: No se encontro cache para ${guildId}, generando nueva`)
 
   try {
     const pool = await getPool();
@@ -81,7 +82,7 @@ export async function getYouTubeFeeds(guildId: string): Promise<YouTubeFeed[] | 
     }
 
   } catch (err) {
-    error(`[BD.Youtube] Error al cargar feeds: ${err}`, "Database");
+    error(`[YT-BD] Error al cargar feeds: ${err}`, "Database");
     return null
   }
 }
@@ -105,9 +106,10 @@ export async function addYouTubeFeed(feed: Omit<YouTubeFeed, 'id' | 'created_at'
       await getYouTubeFeeds(feed.guild_id);
     };
 
+    debug(`[YT-BD]: Feed agregado para guild: ${feed.guild_id}`, "Database");
     return true;
   } catch (err) {
-    error(`[BD.Youtube] Error al agregar feed: ${err}`, "Database");
+    error(`[YT-BD]: Error al agregar feed: ${err}`, "Database");
     return false
   }
 }
@@ -124,9 +126,9 @@ export async function updateYouTubeFeedLastVideo(id: number, lastVideoId: string
     const find = kche?.find(f => f.id === id);
     if (kche && find) { find.last_video_id = lastVideoId; }
 
-    debug(`[BD.Youtube] Último video actualizado para feed ${id} en guild: ${guildId}`, "Database");
+    debug(`[YT-BD]: Se actualizo lastPost en guild: ${guildId}`, "Database");
   } catch (err) {
-    error(`[BD.Youtube] Error al actualizar feed: ${err}`, "Database");
+    error(`[YT-BD]: Error al actualizar feed: ${err}`, "Database");
   }
 }
 
@@ -146,10 +148,10 @@ export async function removeYouTubeFeed(guildId: string, youtubeChannelId: strin
       else sysKche.set(guildId, null);
     }
 
-    debug(`[BD.Youtube] Feed eliminado para guild: ${guildId}, canal YouTube: ${youtubeChannelId}`, "Database");
+    debug(`[YT-BD]: Feed eliminado para guild: ${guildId}, canal YouTube: ${youtubeChannelId}`, "Database");
     return true;
   } catch (err) {
-    error(`[BD.Youtube] Error al eliminar feed: ${err}`, "Database");
+    error(`[YT-BD]: Error al eliminar feed: ${err}`, "Database");
     return false;
   }
 }
@@ -164,8 +166,8 @@ export async function deleteAllYoutubeConfig(guildId: string): Promise<void> {
     );
 
     sysKche.set(guildId, null);
-    debug(`[BD.Youtube] Todas las configuraciones eliminadas para guild: ${guildId}`, "Database");
+    debug(`[YT-BD]: Todas las configuraciones eliminadas para guild: ${guildId}`, "Database");
   } catch (err) {
-    error(`[BD.Youtube] Error al borrar las configuraciones de guild: ${guildId} Error: ${err}`, "Database");
+    error(`[YT-BD]: Error al borrar las configuraciones de guild: ${guildId} Error: ${err}`, "Database");
   }
 }

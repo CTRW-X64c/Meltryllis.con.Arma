@@ -1,18 +1,18 @@
 import { RowDataPacket } from "mysql2";
-import { error, info } from "../../logging";
+import { debug, error, info } from "../../logging";
 import getPool from "../database";
 
 interface FollowTweetX {
-    id: number;
-    guild_id: string;
-    canal: string;
-    xUser: string;
-    lastPost: string | null;
-    lang: string | null;
-    Domain: string | null;
-    addBy: string;
-    onlyMedia: boolean;
-    created_at: Date;
+    id: number,
+    guild_id: string,
+    canal: string,
+    xUser: string,
+    lastPost: string | null,
+    lang: string | null,
+    Domain: string | null,
+    addBy: string,
+    onlyMedia: boolean,
+    created_at: Date
 }
 
 const sysKche = new Map<string, FollowTweetX[] | null>()
@@ -49,7 +49,7 @@ export async function preLoadFollowTweet(guildIds: string[]) {
     for (const id of guildIds) sysKche.set(id, grouped.get(id) ?? null);
 
     const endRun = Date.now();
-    info(`[Twitter-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "Twitter-BD");
+    info(`[X-BD]: Pre-carga completada. ⏱️: ${endRun - startRun}ms`, "Twitter-BD");
 }
 
 // ============ GET ============ //
@@ -57,6 +57,7 @@ export async function followTweetonGuild(guildId: string): Promise<FollowTweetX[
     try {
         const kche = sysKche.get(guildId)
         if (kche !== undefined) return kche;
+        debug(`[X-BD]: No se encontro cache para ${guildId}, generando nueva`)
 
         const pool = await getPool();
         const [rows] = await pool.query(`SELECT id, guild_id, canal, xUser, lastPost, lang, Domain, addBy, onlyMedia, created_at FROM followTweetX WHERE guild_id = ?`,
@@ -88,9 +89,10 @@ export async function updateFollowTweet(gremio: string, canal: string, xUser: st
         const fnd = findOld?.find(f => f.xUser === xUser);
         if (fnd) fnd.lastPost = lastPost;
 
+        debug(`[X-BD]: se actualizo lastPost de ${gremio}`)
         return true;
     } catch (e) {
-        error(`Falló la actualización de datos de followTweet: ${e}`);
+        error(`[X-BD]: Falló la actualización de datos de followTweet: ${e}`);
         return false;
     }
 }
@@ -101,13 +103,14 @@ export async function deleteFollowTweetByGuild(guild: string): Promise<void> {
         const pool = await getPool();
         await pool.query(`DELETE FROM followTweetX WHERE guild_id = ?`, [guild]);
 
+        debug(`[X-BD]: se borraron todos los follows de ${guild}`)
         sysKche.set(guild, null)
     } catch (e) {
-        error(`Falló la eliminación de datos de followTweet (Guild): ${e}`);
+        error(`[X-BD]: Falló la eliminación de datos de followTweet (Guild): ${e}`);
     }
 }
 
-/// ============================ BD4Comands ============================ ///
+// ============ ADD ============ //
 export async function addFollowTweet(dta: Omit<FollowTweetX, 'id' | 'created_at'>): Promise<boolean> {
     try {
         const kache = sysKche.get(dta.guild_id)
@@ -130,13 +133,15 @@ export async function addFollowTweet(dta: Omit<FollowTweetX, 'id' | 'created_at'
             await followTweetonGuild(dta.guild_id)
         }
 
+        debug(`[X-BD]: se añadio/actualizo el follow en ${dta.guild_id}`)
         return true;
     } catch (e) {
-        error(`Falló la operación en followTweet: ${e}`);
+        error(`[X-BD]: Falló la operación en followTweet: ${e}`);
         return false;
     }
 }
 
+// ============ FindUser ============ //
 export async function checFollowUser(gremio: string, user: string): Promise<FollowTweetX[] | null> {
     const kche = sysKche.get(gremio);
     if (kche) return kche.filter(f => f.xUser === user);
@@ -146,11 +151,12 @@ export async function checFollowUser(gremio: string, user: string): Promise<Foll
             [gremio, user]);
         return rows as FollowTweetX[];
     } catch (e) {
-        error(`Falló la recuperación de datos de followTweet en guild: ${e} `);
+        error(`[X-BD]: Falló la recuperación de datos de followTweet en guild: ${e} `);
         return null;
     }
 }
 
+// ============ DELETE FOLLOW ============ //
 interface deleteFollowInt { gremio: string, id?: number, xUser?: string }
 export async function deleteFollowTweet(dta: deleteFollowInt): Promise<boolean> {
     try {
@@ -168,9 +174,10 @@ export async function deleteFollowTweet(dta: deleteFollowInt): Promise<boolean> 
             else { sysKche.set(gremio, newLis) }
         }
 
+        debug(`[X-BD]: Se eliminaron los follows de ${dta.gremio}`)
         return true;
     } catch (e) {
-        error(`Falló la eliminación de datos de followTweet(ID): ${e} `);
+        error(`[X-BD]: Falló la eliminación de datos de followTweet(ID): ${e} `);
         return false;
     }
 }

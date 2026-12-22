@@ -4,15 +4,15 @@ import getPool from "../database";
 import { debug, error, info } from "../../logging";
 
 export interface RedditFeed {
-  id: number;
-  guild_id: string;
-  channel_id: string;
-  subreddit_url: string;
-  subreddit_name: string;
-  last_post_id: string | null;
-  created_at: Date;
-  filter_mode: 'all' | 'media_only' | 'text_only';  //Añadiendo filtro de tipo contenido
-  nsfw_protect: boolean;
+  id: number,
+  guild_id: string,
+  channel_id: string,
+  subreddit_url: string,
+  subreddit_name: string,
+  last_post_id: string | null,
+  created_at: Date,
+  filter_mode: 'all' | 'media_only' | 'text_only',  //Añadiendo filtro de tipo contenido
+  nsfw_protect: boolean
 }
 
 const sysKche = new Map<string, RedditFeed[] | null>();
@@ -55,6 +55,7 @@ export async function preLoadReddit(guildIds: string[]) {
 export async function getRedditFeeds(guildId: string): Promise<RedditFeed[] | null> {
   const kche = sysKche.get(guildId);
   if (kche !== undefined) return kche;
+  debug(`[Reddit-BD]: No se encontro cache para ${guildId}, generando nueva`)
 
   try {
     const pool = await getPool();
@@ -81,12 +82,13 @@ export async function getRedditFeeds(guildId: string): Promise<RedditFeed[] | nu
       sysKche.set(guildId, null);
       return null;
     }
-  } catch (err) {
-    error(`[BD.Reddit] Error al cargar cache del Guild: ${guildId}: ${err}`, "Database");
+  } catch (e: any) {
+    error(`[Reddit-BD]: Error al cargar cache del Guild: ${guildId}: ${e.message}`, "Database");
     return null
   }
 }
 
+// ===== ADD ===== // 
 export async function addRedditFeed(feed: Omit<RedditFeed, 'id' | 'created_at'>): Promise<boolean> {
   try {
     const kche = sysKche.get(feed.guild_id)
@@ -106,14 +108,15 @@ export async function addRedditFeed(feed: Omit<RedditFeed, 'id' | 'created_at'>)
       await getRedditFeeds(feed.guild_id);
     }
 
-    debug(`[BD.Reddit] Feed agregado al guild ${feed.guild_id}, renovando cache!`, "Database");
+    debug(`[Reddit-BD]: Feed agregado/actualizado en guild ${feed.guild_id}`, "Database");
     return true;
-  } catch (err) {
-    error(`[BD.Reddit] Error al agregar feed: ${err}`, "Database");
+  } catch (e: any) {
+    error(`[Reddit-BD]: Error al agregar feed: ${e.message}`, "Database");
     return false
   }
 }
 
+// ===== LASTPOST ===== // 
 export async function updateRedditFeedLastPost(feedId: number, lastPostId: string, guildId: string): Promise<void> {
   try {
     const pool = await getPool();
@@ -125,12 +128,13 @@ export async function updateRedditFeedLastPost(feedId: number, lastPostId: strin
     const find = kche?.find(r => r.id === feedId)
     if (kche && find) { find.last_post_id = lastPostId }
 
-    debug(`[BD.Reddit] Se actualizo un feed en ${guildId}, renovando cache!`, "Database");
-  } catch (err) {
-    error(`[BD.Reddit] Error al actualizar feed: ${err}`, "Database");
+    debug(`[Reddit-BD]: Se actualizo un feed en ${guildId}`, "Database");
+  } catch (e: any) {
+    error(`[Reddit-BD]: Error al actualizar feed: ${e.message}`, "Database");
   }
 }
 
+// ===== REMOVE ===== // 
 export async function removeRedditFeed(guildId: string, subredditName: string): Promise<boolean> {
   try {
     const pool = await getPool();
@@ -148,14 +152,15 @@ export async function removeRedditFeed(guildId: string, subredditName: string): 
       }
     }
 
-    debug(`[BD.Reddit] Se elimino un feed en ${guildId}, renovando cache!`, "Database");
+    debug(`[Reddit-BD]: Se elimino un feed en ${guildId}, renovando cache!`, "Database");
     return true
-  } catch (err) {
-    error(`[BD.Reddit] Error al eliminar feed: ${err}`, "Database");
+  } catch (e: any) {
+    error(`[Reddit-BD]: Error al eliminar feed: ${e.message}`, "Database");
     return false
   }
 }
 
+// ===== DELETE ALL ===== // 
 export async function delleteAllRedditConfig(guildId: string): Promise<void> {
   try {
     const pool = await getPool();
@@ -164,8 +169,8 @@ export async function delleteAllRedditConfig(guildId: string): Promise<void> {
     );
 
     sysKche.set(guildId, null)
-    debug(`[BD.Reddit] Invalidando caché del guild: ${guildId}`, "Database");
-  } catch (err) {
-    error(`[BD.Reddit] Error al borrar las configuraciones de guild: ${guildId} Error: ${err}`, "Database");
+    debug(`[Reddit-BD]: Se eliminaron todas las configuraciones de guild ${guildId}`, "Database");
+  } catch (e: any) {
+    error(`[BD.Reddit] Error al borrar las configuraciones de guild: ${guildId} Error: ${e.message}`, "Database");
   }
 }
