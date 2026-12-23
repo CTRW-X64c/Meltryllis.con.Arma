@@ -35,7 +35,7 @@ export function msgLogs(client: Client): void {
         const separt = new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
         const fechia = msgNew.editedTimestamp ? `Editado: <t:${Math.floor(msgNew.editedTimestamp / 1000)}:R>` : `Editado: <t:${Math.floor(Date.now() / 1000)}:R>`
         const build = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder()
-            .setContent(`### 📑 SISTEMA DE LOGS | MENSAJE EDITADO \nMensaje de ${msgNew.author.displayName} \nCanal: <#${orgMsg.id}> \nID: ${msgNew.id} \n${fechia}`))
+            .setContent(`### 📑 SISTEMA DE LOGS | MENSAJE EDITADO \nMensaje de ${msgNew.author.displayName} \nCanal: <#${orgMsg.id}> \nMSG: ${msgNew.url} | ID: ${msgNew.id} \n${fechia}`))
             .addSeparatorComponents(separt).setAccentColor(0xf90208);
         // old Msg
         if (oldContent.length > 1800) {
