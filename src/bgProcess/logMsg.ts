@@ -1,6 +1,7 @@
-import { AttachmentBuilder, Client, ContainerBuilder, Events, FileBuilder, GuildTextBasedChannel, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder } from "discord.js";
+import { AttachmentBuilder, Client, ContainerBuilder, Events, FileBuilder, GuildTextBasedChannel, Message, MessageFlags, PartialMessage, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder } from "discord.js";
 import { getMsgLog } from "../sys/DB-Engine/links/msgLogBd"
-import { error } from "../sys/logging";
+import { debug, error } from "../sys/logging";
+import { del4Batch, get4Msg } from "../sys/DB-Engine/links/Rolemoji";
 
 export function msgLogs(client: Client): void {
     client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
@@ -64,6 +65,8 @@ export function msgLogs(client: Client): void {
 
     // ===== Message Del ===== //
     client.on(Events.MessageDelete, async (message) => {
+        roleMojiDel(message).catch(() => null);
+
         if (message.author?.bot) return;
 
         const guild = message.guild;
@@ -105,4 +108,21 @@ export function msgLogs(client: Client): void {
     });
 }
 
+// === AUX ROLEMOJI === //
+async function roleMojiDel(msg: Message | PartialMessage) {
+    const guild = msg.guildId ?? msg.guild?.id;
+    if (!guild) return;
 
+    const assignments = get4Msg(guild, msg.id);
+    if (!assignments || assignments.length === 0) return;
+
+    const forDelet: number[] = []
+    for (const info of assignments) {
+        if (info.messageId === msg.id) { forDelet.push(info.id) }
+    }
+
+    if (forDelet.length > 0) {
+        debug(`Se incio la purga de emojis relaciandos a mesaje eliminado en ${guild}`)
+        await del4Batch(guild, forDelet).catch(() => null);
+    }
+}

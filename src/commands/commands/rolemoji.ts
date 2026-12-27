@@ -130,7 +130,7 @@ async function ComList(interaction: ChatInputCommandInteraction, guildId: string
         .setColor("#0099ff")
         .setTitle(i18next.t("commands:rolemoji.interacciones.list_title"));
 
-    if (assignments.size === 0) {
+    if (!assignments || assignments.size === 0) {
         embed.setDescription(i18next.t("commands:rolemoji.interacciones.list_empty"));
     } else {
         let description = "";

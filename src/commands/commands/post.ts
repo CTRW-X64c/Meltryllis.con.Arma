@@ -767,7 +767,7 @@ async function addReact(interaction: ChatInputCommandInteraction) {
     }
 
     const getRolemoji = await getRoleAssignments(guild.id);
-    const isOnRoleMoji = Array.from(getRolemoji.values()).some((r) => r.messageId === idMsg);
+    const isOnRoleMoji = getRolemoji ? Array.from(getRolemoji.values()).some((r) => r.messageId === idMsg) : false;
     if (isOnRoleMoji) {
         await interaction.reply({ content: "No puedo reaccionar en mensajes asociados con /rolemoji.", flags: MessageFlags.Ephemeral }).catch(() => null);
         return;
