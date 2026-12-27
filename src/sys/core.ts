@@ -78,7 +78,8 @@ function createClient(): Client {
         ],
         partials: [
             Partials.Message,
-            Partials.Reaction
+            Partials.Reaction,
+            Partials.User
         ]
     });
 

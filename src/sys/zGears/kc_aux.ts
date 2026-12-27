@@ -329,6 +329,7 @@ interface presetsKC {
     mTimmer: number,
     ntfy: { ntf_30: boolean, ntf_15: boolean, ntf_end: boolean },
     url?: string,
+    foot?: string
 };
 
 export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
@@ -553,7 +554,8 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
                 field: { A: [] },
                 mTimmer: 0,
                 ntfy: { ntf_30: false, ntf_15: false, ntf_end: false, },
-                urlPic: {}
+                urlPic: {},
+                foot: "KanColle - JP Time: 03:00hrs"
             }
         // ======================================== END ======================================== //
         default:
