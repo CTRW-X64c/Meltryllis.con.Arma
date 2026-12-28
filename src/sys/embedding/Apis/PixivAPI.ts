@@ -75,6 +75,7 @@ export class apiPixivCustom implements ApiHandler {
 
             const container = new ContainerBuilder();
             const parte = new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
+            if (pMsg.intCall) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ## Nuevo Post de @${pixivData.data.author}`)).addSeparatorComponents(parte);
             container.addTextDisplayComponents(new TextDisplayBuilder().setContent(desc)).setAccentColor(0x0096FA).setSpoiler(spoiler).addSeparatorComponents(parte);
 
             if (midleTxt) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(midleTxt));
