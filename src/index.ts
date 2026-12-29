@@ -1,6 +1,6 @@
 // src/index.ts 
 import dotenv from "dotenv";
-import { info, initLogger, error } from "./sys/logging";
+import { info, initLogger, error, warn } from "./sys/logging";
 import { getEnvironmentMode } from "./sys/environment";
 import { ShardingManager, Client } from "discord.js";
 
@@ -50,15 +50,52 @@ async function start() {
     }
 
     info(`🚀 Iniciando bot en modo: ${environmentMode}`, "startup");
-
-    const manager = new ShardingManager("./comp/sys/core.js", { token: token, });
-    manager.on("shardCreate", (shard) => { info(`Shard ${shard.id} lanzado`, "sharding"); });
-
-    try { await manager.spawn(); }
-    catch (spawnError) {
-        error("💥 Error al intentar iniciar los shards.", "startup");
-        process.exit(1);
-    }
-}
+    await manageSharing(token).catch((e: any) => {
+        error(`FALLO EN SHARINGS!! ERROR: ${e.message}`, "startup");
+        process.exit(1)
+    });
+};
 
 start();
+
+async function manageSharing(token: string) {
+    const manager = new ShardingManager("./comp/sys/core.js", {
+        token,
+        totalShards: "auto",
+        respawn: true,
+    });
+
+    manager.on("shardCreate", (shard) => {
+        info(`Shard ${shard.id} lanzado`, "sharding");
+
+        shard.on("ready", () => info(`Shard ${shard.id} listo y conectado`, "sharding"));
+        shard.on("disconnect", () => warn(`Shard ${shard.id} desconectado`, "sharding"));
+        shard.on("reconnecting", () => info(`Shard ${shard.id} reconectando...`, "sharding"));
+        shard.on("death", () => { error(`Shard ${shard.id} murió`, "sharding"); });
+        shard.on("error", (e) => error(`Error en Shard ${shard.id}: ${e.message}`, "sharding"));
+        shard.on("message", (msg) => {
+            if (msg?.type === "broadcast") {
+                manager.broadcast(msg.payload).catch((e) => { error(`Broadcast falló: ${e instanceof Error ? e.message : e}`, "sharding"); });
+            }
+        });
+    });
+
+    try {
+        await manager.spawn({ timeout: 60_000, delay: 5_000 });
+        info(`✅ ${manager.totalShards} shard(s) activos`, "sharding");
+    } catch (spawnError) {
+        error(`💥 Error al iniciar shards: ${spawnError instanceof Error ? spawnError.message : spawnError}`, "startup");
+        process.exit(1);
+    };
+
+    const shutdown = async (sig: string) => {
+        info(`Recibido ${sig}, apagando shards...`, "shutdown");
+        await Promise.allSettled([...manager.shards.values()].map((s) => s.kill()));
+        process.exit(0);
+    };
+
+    process.once("SIGINT", () => shutdown("SIGINT"));
+    process.once("SIGTERM", () => shutdown("SIGTERM"));
+
+    return manager;
+}

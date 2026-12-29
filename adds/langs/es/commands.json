@@ -106,7 +106,7 @@
       "list_error": "No hay ningun permiso asignado",
       "asig_por": "Asignado por:",
       "no_permissions": "No se encontraron permisos asignados",
-      "list_by_command_emb": "Mostrando los usuarios/roles con permiso para: /{{a1}}",
+      "list_by_command_emb": "Mostrando los usuarios/roles con permiso para: \n> {{a1}}",
       "list_all_command_emb": "Mostrando todos los permisos a usuarios/roles asignados",
       "total_footer": "Total de permisos: {{a1}}",
       "total_footer_complete": "Total de permisos: {{a1}} Total de Comandos: {{a2}}",
