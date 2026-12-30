@@ -1,6 +1,6 @@
 // sys/DB-Engine/links/Mangadex.ts
 import getPool from "../database";
-import { ResultSetHeader, RowDataPacket } from 'mysql2';
+import { RowDataPacket } from 'mysql2';
 import { debug, error, info } from "../../logging";
 
 export interface MangadexFeed {
@@ -144,28 +144,17 @@ export async function updateMangadexFeedLastChapter(id: number, lastChapter: str
 export async function removeMangadexFeed(guildId: string, feedId: number): Promise<boolean> {
   try {
     const pool = await getPool();
-    const [result] = await pool.query(
-      "DELETE FROM mangadex_feeds WHERE guild_id = ? AND id = ?",
-      [guildId, feedId]
-    );
+    await pool.query("DELETE FROM mangadex_feeds WHERE guild_id = ? AND id = ?", [guildId, feedId]);
 
-    const header = result as ResultSetHeader;
-    if (header.affectedRows > 0) {
-      const hvKch = sysKche.get(guildId)
-      if (hvKch) {
-        const feed = hvKch.filter((item) => item.id !== feedId)
-        if (feed.length === 0) {
-          sysKche.set(guildId, null);
-        } else {
-          sysKche.set(guildId, feed);
-        }
-      }
-      debug(`[MDex-BD]: Feed ID ${feedId} eliminado en guild ${guildId}`, "Database");
-      return true;
+    const hvKch = sysKche.get(guildId)
+    if (hvKch) {
+      const feed = hvKch.filter((item) => item.id !== feedId)
+      if (feed.length === 0) { sysKche.set(guildId, null); }
+      else { sysKche.set(guildId, feed); }
     }
 
-    debug(`[MDex-BD]: No se encontró feed ID ${feedId} en guild ${guildId} para eliminar`, "Database");
-    return false;
+    debug(`[MDex-BD]: Feed ID ${feedId} eliminado en guild ${guildId}`, "Database");
+    return true;
   } catch (err) {
     error(`[MDex-BD]: Error al eliminar feed: ${err}`, "Database");
     throw err;

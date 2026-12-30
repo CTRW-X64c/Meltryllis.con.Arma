@@ -1,5 +1,5 @@
 // src/Events-Commands/commands/mangadex.ts
-import { ChatInputCommandInteraction, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, TextChannel, EmbedBuilder, Guild, LabelBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputStyle, TextInputBuilder, ChannelSelectMenuBuilder, ModalBuilder, ModalSubmitInteraction } from "discord.js";
+import { ChatInputCommandInteraction, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, TextChannel, EmbedBuilder, Guild, LabelBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputStyle, TextInputBuilder, ChannelSelectMenuBuilder, ModalBuilder, ModalSubmitInteraction, AutocompleteInteraction } from "discord.js";
 import { AddMangadexFeed, getMangadexFeeds, MangadexFeed, removeMangadexFeed } from "../../sys/DB-Engine/follows/Mangadex"; // Asumo que esto ya existe
 import { error, debug } from "../../sys/logging";
 import { hasPermission } from "../../sys/zGears/mPermission";
@@ -7,6 +7,23 @@ import i18next from "i18next";
 import { masterPerm } from "../../sys/zGears/auxiliares";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 import { countItems } from "../../sys/DB-Engine/database";
+
+export async function dexList(auto: AutocompleteInteraction) {
+  const guild = auto.guildId;
+  if (!guild) { return auto.respond([]).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /mangadex Autocompletado: ${e.message}`); }); }
+
+  const focusedValue = auto.options.getFocused().toLowerCase().trim();
+  const getList = (await getMangadexFeeds(guild)) ?? [];
+  const out = getList
+    .filter((x) => {
+      if (!focusedValue) return true;
+      return (x.manga_title.toLowerCase().includes(focusedValue) || String(x.id).includes(focusedValue));
+    })
+    .slice(0, 25)
+    .map((x) => ({ name: `ID: ${x.id} | ${x.manga_title}`.slice(0, 75), value: String(x.id), }));
+
+  await auto.respond(out).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /mangadex Autocompletado: ${e.message}`); });
+};
 
 export async function registerMangadexCommand() {
   const mangadex = new SlashCommandBuilder()
@@ -16,7 +33,7 @@ export async function registerMangadexCommand() {
     .addSubcommand(s => s.setName("seguir").setDescription(i18next.t("commands:mangadex.slashBuilder.mangadex_descripcion")))
     .addSubcommand(s => s.setName("lista").setDescription(i18next.t("commands:mangadex.slashBuilder.mangadex_lista_desc")))
     .addSubcommand(s => s.setName("dejar").setDescription(i18next.t("commands:mangadex.slashBuilder.mangadex_dejar_desc"))
-      .addIntegerOption(o => o.setName("id_manga").setDescription(i18next.t("commands:mangadex.slashBuilder.mangadex_dejar_url")).setRequired(true)));
+      .addIntegerOption(o => o.setName("lista").setDescription(i18next.t("commands:mangadex.slashBuilder.mangadex_dejar_url")).setRequired(true).setAutocomplete(true)));
   return [mangadex] as SlashCommandBuilder[];
 }
 
@@ -201,22 +218,18 @@ async function listaManga(interaction: ChatInputCommandInteraction, guild: Guild
 
 // ============================== Dejar ============================== //
 
-async function dejarManga(interaction: ChatInputCommandInteraction, guild: Guild) {
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const idNum = interaction.options.getInteger("id_manga", true);
-  if (isNaN(idNum)) { await interaction.editReply({ content: "Debes ingresar un numero valido!" }); return };
-  try {
-    const removed = await removeMangadexFeed(guild.id, idNum);
-    if (removed) {
-      await interaction.editReply({ content: i18next.t("commands:mangadex.interacciones.dejar_exito") });
-      debug(`Manga eliminado: ${idNum} del servidor ${guild.id}`);
-    } else {
-      await interaction.editReply({ content: i18next.t("commands:mangadex.interacciones.dejar_fallo") });
-    }
-  } catch (err) {
-    error(`Error eliminando manga: ${err}`);
-    await interaction.editReply({ content: i18next.t("commands:mangadex.interacciones.error") });
+async function dejarManga(i: ChatInputCommandInteraction, guild: Guild) {
+  const id = i.options.getString("lista", true)
+  const numID = Number(id);
+
+  if (!Number.isInteger(numID) || numID <= 0) {
+    await i.editReply({ content: "Parece que el usuario no existe o fue eliminado durante la generación de la lista.", }).catch(() => null);
+    return;
   }
+
+  const okErase = await removeMangadexFeed(guild.id, numID);
+  if (okErase) { await i.editReply({ content: "Follow eliminado exitosamente!" }); }
+  else { await i.editReply({ content: "Ocurrio un error al eliminar el Follow!" }); }
 }
 
 // ============================== Aux ============================== //

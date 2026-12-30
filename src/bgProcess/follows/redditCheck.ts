@@ -39,7 +39,7 @@ async function processSingleFeed(client: Client, feed: RedditFeed) {
 
     const chkSout = await stillOn({ cli: client, chkChID: feed.channel_id, chkGuiId: feed.guild_id });
     if (!chkSout.ok) {
-        if (chkSout.erase) { await removeRedditFeed(feed.guild_id, feed.subreddit_name).catch((ex: any) => { debug(`Error al borrar el feed ${feed.id}: ${ex.message}`, "RedditCheck") }) };
+        if (chkSout.erase) { await removeRedditFeed({ guild: feed.guild_id, name: feed.subreddit_name }).catch((ex: any) => { debug(`Error al borrar el feed ${feed.id}: ${ex.message}`, "RedditCheck") }) };
         debug(`${chkSout.msg}`, "RedditCheck");
         return;
     } else { ch = chkSout.canale as GuildTextBasedChannel };
@@ -49,7 +49,7 @@ async function processSingleFeed(client: Client, feed: RedditFeed) {
     if (!getPost) return;
 
     if (!getPost.isOk && getPost.reason) {
-        const removed = await removeRedditFeed(feed.guild_id, feed.subreddit_name).catch(() => false);
+        const removed = await removeRedditFeed({ guild: feed.guild_id, name: feed.subreddit_name }).catch(() => false);
         if (!removed) error(`[Reddit Checker]: Fallo al remover ${feed.subreddit_name} del server ${feed.guild_id}`);
         else await ch.send(`[Reddit] El subreddit/user **${feed.subreddit_name}** fue eliminado de /reddit follow. \nRAZON: ${getPost.reason}`).catch((e) => { error(`[Reddit Checker]: Fallo el aviso de remocion del ${feed.subreddit_name} del servidor ${feed.guild_id} ERROR: ${e}`, "RedditCheck"); return null });
         return;

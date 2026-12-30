@@ -36,7 +36,7 @@ async function sender(dta: { client: Client, follow: YouTubeFeed[] }) {
     if (!wCh) {
       const chkSout = await stillOn({ cli: dta.client, chkChID: follow.channel_id, chkGuiId: follow.guild_id });
       if (!chkSout.ok) {
-        if (chkSout.erase) { await removeYouTubeFeed(follow.guild_id, follow.youtube_channel_name).catch((ex: any) => { error(`Error al borrar el feed ${follow.id}: ${ex}`, "YoutubeRSSCheck") }) };
+        if (chkSout.erase) { await removeYouTubeFeed({ guild: follow.guild_id, chID: follow.youtube_channel_id }).catch((ex: any) => { error(`Error al borrar el feed ${follow.id}: ${ex}`, "YoutubeRSSCheck") }) };
         debug(`${chkSout.msg}`, "YoutubeRSSCheck");
         continue;
       } else {

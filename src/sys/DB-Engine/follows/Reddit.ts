@@ -135,24 +135,22 @@ export async function updateRedditFeedLastPost(feedId: number, lastPostId: strin
 }
 
 // ===== REMOVE ===== // 
-export async function removeRedditFeed(guildId: string, subredditName: string): Promise<boolean> {
+interface eraseR { guild: string, id?: number, name?: string }
+export async function removeRedditFeed(dta: eraseR): Promise<boolean> {
+  if (!dta.id && !dta.name) return false;
   try {
     const pool = await getPool();
-    await pool.query("DELETE FROM reddit_feeds WHERE guild_id = ? AND subreddit_name = ?",
-      [guildId, subredditName]
-    );
+    if (dta.name) { await pool.query("DELETE FROM reddit_feeds WHERE guild_id = ? AND subreddit_name = ?", [dta.guild, dta.name]) }
+    else { await pool.query("DELETE FROM reddit_feeds WHERE guild_id = ? AND id = ?", [dta.guild, dta.id]) }
 
-    const kche = sysKche.get(guildId)
+    const kche = sysKche.get(dta.guild);
     if (kche) {
-      const newkche = kche.filter((f) => f.subreddit_name !== subredditName)
-      if (newkche.length === 0) {
-        sysKche.set(guildId, null)
-      } else {
-        sysKche.set(guildId, newkche)
-      }
-    }
+      const newkche = kche.filter((f) => dta.name ? f.subreddit_name !== dta.name : f.id !== dta.id)
+      if (newkche.length === 0) { sysKche.set(dta.guild, null) }
+      else { sysKche.set(dta.guild, newkche) }
+    };
 
-    debug(`[Reddit-BD]: Se elimino un feed en ${guildId}, renovando cache!`, "Database");
+    debug(`[Reddit-BD]: Se elimino un feed en ${dta.guild}, renovando cache!`, "Database");
     return true
   } catch (e: any) {
     error(`[Reddit-BD]: Error al eliminar feed: ${e.message}`, "Database");

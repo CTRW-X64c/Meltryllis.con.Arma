@@ -1,5 +1,5 @@
 // src/Events-Commands/commands/youtube.ts
-import { ChatInputCommandInteraction, Guild, GuildTextBasedChannel, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, } from "discord.js";
+import { AutocompleteInteraction, ChatInputCommandInteraction, Guild, GuildTextBasedChannel, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, } from "discord.js";
 import { addYouTubeFeed, getYouTubeFeeds, removeYouTubeFeed, YouTubeFeed } from "../../sys/DB-Engine/follows/Youtube";
 import { YT4API } from "../../bgProcess/follows/youtubeCheck";
 import { error, debug } from "../../sys/logging";
@@ -9,6 +9,24 @@ import { masterPerm } from "../../sys/zGears/auxiliares";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 import { countItems } from "../../sys/DB-Engine/database";
 import { callPost } from "../../sys/zGears/_engineMeltApis";
+
+export async function youtubeList(auto: AutocompleteInteraction) {
+  const guild = auto.guildId;
+  if (!guild) { return auto.respond([]).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube Autocompletado: ${e.message}`); }); }
+
+  const focusedValue = auto.options.getFocused().toLowerCase().trim();
+  const getList = (await getYouTubeFeeds(guild)) ?? [];
+  const out = getList
+    .filter((x) => {
+      if (!focusedValue) return true;
+      return (x.youtube_channel_name.toLowerCase().includes(focusedValue) || String(x.id).includes(focusedValue));
+    })
+    .slice(0, 25)
+    .map((x) => ({ name: `ID: ${x.id} | @${x.youtube_channel_name}`.slice(0, 75), value: String(x.id), }));
+
+  await auto.respond(out).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube Autocompletado: ${e.message}`); });
+};
+
 
 export async function registerYouTubeCommand() {
   const youtube = new SlashCommandBuilder()
@@ -21,10 +39,10 @@ export async function registerYouTubeCommand() {
     )
     .addSubcommand(s => s.setName("lista").setDescription(i18next.t("commands:youtube.slashBuilder.lista")))
     .addSubcommand(s => s.setName("dejar").setDescription(i18next.t("commands:youtube.slashBuilder.dejar"))
-      .addStringOption(o => o.setName("id_canal").setDescription(i18next.t("commands:youtube.slashBuilder.id_canal")).setRequired(true))
+      .addStringOption(o => o.setName("lista").setDescription("Listado de canales").setAutocomplete(true).setRequired(true))
     )
     .addSubcommand(s => s.setName("test").setDescription(i18next.t("commands:youtube.slashBuilder.test"))
-      .addStringOption(o => o.setName("id_canal").setDescription(i18next.t("commands:youtube.slashBuilder.id_canal")).setRequired(true))
+      .addStringOption(o => o.setName("id_canal").setDescription("Lista de canales siguiendo!").setAutocomplete(true).setRequired(true))
     );
   return [youtube] as SlashCommandBuilder[];
 }
@@ -173,22 +191,20 @@ async function listaCanales(interaction: ChatInputCommandInteraction, guild: Gui
 }
 
 // =============== SubDejar =============== //
-async function dejarCanal(interaction: ChatInputCommandInteraction, guild: Guild) {
-  const youtubeChannelId = interaction.options.getString("id_canal", true);
+async function dejarCanal(i: ChatInputCommandInteraction, guild: Guild) {
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  const id = i.options.getString("lista", true)
+  const numID = Number(id);
 
-  try {
-    const removed = await removeYouTubeFeed(guild.id, youtubeChannelId);
-    if (removed) {
-      await interaction.editReply({ content: "✅ Canal eliminado correctamente. Ya no recibirás notificaciones de este canal." });
-      debug(`Canal de YouTube eliminado: ${youtubeChannelId} del servidor ${guild.id}`, "YouTubeCommand");
-    } else {
-      await interaction.editReply({ content: "❌ No se encontró el canal especificado. Usa `/youtube lista` para ver los canales que estás siguiendo." });
-    }
-  } catch (err) {
-    error(`Error eliminando canal: ${err}`, "YouTubeCommand");
-    await interaction.editReply({ content: "❌ Error al eliminar el canal." });
+  if (!Number.isInteger(numID) || numID <= 0) {
+    await i.editReply({ content: "Parece que el usuario no existe o fue eliminado durante la generación de la lista.", }).catch(() => null);
+    return;
   }
-}
+
+  const okErase = await removeYouTubeFeed({ guild: guild.id, id: numID });
+  if (okErase) { await i.editReply({ content: "Follow eliminado exitosamente!" }); }
+  else { await i.editReply({ content: "Ocurrio un error al eliminar el Follow!" }); }
+};
 
 // =============== SubTest =============== //
 async function testCanal(interaction: ChatInputCommandInteraction, guild: Guild) {

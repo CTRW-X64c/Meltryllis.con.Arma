@@ -9,12 +9,12 @@ import { registerEmbedCommand, handleEmbedCommand, embedAutocomplete } from "./c
 import { registerWelcomeCommand, handleWelcomeCommand, fontsAutocomplete } from "./commands/welcome";
 import { registerRolemojiCommand, handleRolemojiCommand } from "./commands/rolemoji"
 import { registerOwnerCommands, handleOwnerCommands, respondReportModal, modalTkn } from "../sys/zGears/owner";
-import { registerYouTubeCommand, handleYouTubeCommand } from "./commands/youtube";
-import { registerRedditCommand, handleRedditCommand } from "./commands/reddit";
+import { registerYouTubeCommand, handleYouTubeCommand, youtubeList } from "./commands/youtube";
+import { registerRedditCommand, handleRedditCommand, redditList } from "./commands/reddit";
 import { registerPostCommand, handlePostCommand } from "./commands/post";
 import { registerCleanUpCommand, handleCleanUpCommand } from "./commands/cleanup";
 import { registerJoinToCreateCommand, handleJoinToCreateCommand, cleanupChannels } from "./commands/jointovoice";
-import { registerMangadexCommand, handleMangadexCommand } from "./commands/mangadex";
+import { registerMangadexCommand, handleMangadexCommand, dexList } from "./commands/mangadex";
 import { registerPermissionsCommand, handlePermissionsCommand, permisosAutocomplete } from "./commands/permission";
 import { registerMusicCommands, handleMusicInteraction } from "./commands/music";
 import { registerRoleButtonCommand, handleRoleButtonCommand, roleButton } from "./commandButtons/roleButton";
@@ -25,9 +25,9 @@ import { handleLimitsButton } from "./commandButtons/NewLimits";
 import { handleMypermissionsCommand, registerMypermissionsCommands } from "./commands/chkperm";
 import { handleNoEveryoneCommand, registernoEveryoneCommand } from "../bgProcess/noEvery";
 import { handleKantaiCollectionCommand, registerKantaiCollectionCommand } from "./commands/kancolle";
-import { handleFollowXCommand, registerFollowXCommand } from "./commands/followX";
-import { handlePixiFollowCommand, registerFollowPixiCommand } from "./commands/pixiFollow";
-import { handleBSkyCommand, registerBSkyCommand } from "./commands/blueSky";
+import { handleFollowXCommand, registerFollowXCommand, twitList } from "./commands/followX";
+import { handlePixiFollowCommand, pixList, registerFollowPixiCommand } from "./commands/pixiFollow";
+import { bskyListAuto, handleBSkyCommand, registerBSkyCommand } from "./commands/blueSky";
 import { handleSrvStatsCommand, registerSrvStatsCommand } from "./commands/myStats";
 import { handleMsgLogCommand, registerMsgLogCommand } from "./commands/msgLog";
 
@@ -164,6 +164,18 @@ export async function sysUpAutoComplete(interaction: AutocompleteInteraction) {
         await helpAutocomplete(interaction); break;
       case "welcome":
         await fontsAutocomplete(interaction); break;
+      case "twitter":
+        await twitList(interaction); break;
+      case "pixiv":
+        await pixList(interaction); break;
+      case "bsky":
+        await bskyListAuto(interaction); break;
+      case "mangadex":
+        await dexList(interaction); break;
+      case "reddit":
+        await redditList(interaction); break;
+      case "youtube":
+        await youtubeList(interaction); break;
       default:
         error(`Autocompletado (${interaction.commandName}) inexistente!!`, "upCommands.AutoComplete"); break;
     }

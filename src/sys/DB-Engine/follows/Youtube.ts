@@ -133,22 +133,22 @@ export async function updateYouTubeFeedLastVideo(id: number, lastVideoId: string
 }
 
 // ===== DELETE FOLLOW ===== // 
-export async function removeYouTubeFeed(guildId: string, youtubeChannelId: string): Promise<boolean> {
+interface eraseYT { guild: string, id?: number, chID?: string }
+export async function removeYouTubeFeed(dta: eraseYT): Promise<boolean> {
+  if (!dta.id && !dta.chID) return false
   try {
     const pool = await getPool();
-    await pool.query(
-      `DELETE FROM youtube_feeds WHERE guild_id = ? AND youtube_channel_id = ?`,
-      [guildId, youtubeChannelId]
-    );
+    if (dta.chID) { await pool.query(`DELETE FROM youtube_feeds WHERE guild_id = ? AND youtube_channel_id = ?`, [dta.guild, dta.chID]); }
+    else { await pool.query(`DELETE FROM youtube_feeds WHERE guild_id = ? AND id = ?`, [dta.guild, dta.id]); }
 
-    const kche = sysKche.get(guildId)
+    const kche = sysKche.get(dta.guild)
     if (kche) {
-      const newkche = kche.filter(f => f.youtube_channel_id !== youtubeChannelId);
-      if (newkche.length > 0) sysKche.set(guildId, newkche);
-      else sysKche.set(guildId, null);
+      const newkche = kche.filter(f => dta.chID ? f.youtube_channel_id !== dta.chID : f.id !== dta.id);
+      if (newkche.length > 0) sysKche.set(dta.guild, newkche);
+      else sysKche.set(dta.guild, null);
     }
 
-    debug(`[YT-BD]: Feed eliminado para guild: ${guildId}, canal YouTube: ${youtubeChannelId}`, "Database");
+    debug(`[YT-BD]: Feed eliminado para guild: ${dta.guild}, canal YouTube: ${dta.chID || dta.id}`, "Database");
     return true;
   } catch (err) {
     error(`[YT-BD]: Error al eliminar feed: ${err}`, "Database");
