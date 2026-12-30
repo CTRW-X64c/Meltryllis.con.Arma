@@ -265,8 +265,10 @@ async function removeFollowModal(i: ChatInputCommandInteraction) {
 
 // =============================== Aux =============================== // 
 interface fCheck { code?: number, user?: fUser }
+interface altChek { code?: number, results?: { author: fUser }[] }
 interface fUser { screen_name?: string, url?: string }
 async function userCheck(userX: string): Promise<string | undefined> {
+    const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
     const testin = (u: string): string | undefined => {
         const cleanUsr = u.match(/(?:https?:\/\/(?:www\.)?(?:twitter|x)\.com\/|@?)([a-zA-Z0-9_]{1,15})/i);
         return cleanUsr ? cleanUsr[1].trim() : undefined
@@ -281,16 +283,35 @@ async function userCheck(userX: string): Promise<string | undefined> {
 
         let aFetch: fUser | null = null;
         let attempt = 0;
-        while (!aFetch && attempt < 10) {
-            const xChek = await fetch(`https://api.fxtwitter.com/2/profile/${chekUserX}`, { method: 'GET' }).catch(() => { return null });
+        while (!aFetch && attempt < 5) {
+            const xChek = await fetch(`https://api.fxtwitter.com/2/profile/${chekUserX}?about_account=1`, { method: 'GET' }).catch(() => { return null });
             if (xChek && xChek.ok) {
                 const codFe = await xChek.json() as fCheck;
                 if (codFe.code === 200 && codFe.user) { aFetch = codFe.user };
+            } else {
+                await wait(100);
+                const newTry = await fetch(`https://api.fxtwitter.com/2/profile/${chekUserX}/statuses?count=1`, { method: 'GET' }).catch(() => null);
+                if (newTry && newTry.ok) {
+                    const newJson = await newTry.json() as altChek;
+                    const dtaSrch = newJson.results?.[0].author ?? null;
+                    if (newJson.code === 200 && dtaSrch) { aFetch = dtaSrch };
+                };
             };
 
             attempt++;
 
-            if (!aFetch && attempt < 5) { await new Promise(resolve => setTimeout(resolve, 250)); }
+            if (!aFetch && attempt < 5) { await wait(250) };
+        }
+
+        if (!aFetch) {
+            const finalAtt = await fetch(`https://api.fxtwitter.com/2/profile/${chekUserX}/about`).catch(() => null);
+            if (finalAtt && finalAtt.ok) {
+                const finalJson = await finalAtt.json() as { code: number }
+                if (finalJson.code === 200) {
+                    aFetch = { screen_name: chekUserX };
+                    debug(`[followX]: Usuario encontrado usando about; no se verifico nombre preciso. ${chekUserX} | input: ${userX}`);
+                }
+            };
         }
 
         if (aFetch) {
