@@ -67,11 +67,11 @@ async function manageSharing(token: string) {
 
     manager.on("shardCreate", (shard) => {
         info(`Shard ${shard.id} lanzado`, "sharding");
-
         shard.on("ready", () => info(`Shard ${shard.id} listo y conectado`, "sharding"));
         shard.on("disconnect", () => warn(`Shard ${shard.id} desconectado`, "sharding"));
         shard.on("reconnecting", () => info(`Shard ${shard.id} reconectando...`, "sharding"));
-        shard.on("death", () => { error(`Shard ${shard.id} murió`, "sharding"); });
+        shard.on("resume", () => info(`Shard ${shard.id} reanudado correctamente`, "sharding"));
+        shard.on("death", () => error(`Shard ${shard.id} murió`, "sharding"));
         shard.on("error", (e) => error(`Error en Shard ${shard.id}: ${e.message}`, "sharding"));
         shard.on("message", (msg) => {
             if (msg?.type === "broadcast") {

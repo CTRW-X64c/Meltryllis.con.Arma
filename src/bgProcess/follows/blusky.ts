@@ -3,6 +3,7 @@ import { deleteBskyFollow, getGuildBSky, updateBskyLastPost } from "../../sys/DB
 import { debug, error } from "../../sys/logging";
 import { stillOn } from "../../sys/zGears/auxiliares";
 import { outBGprocess } from "../../sys/zGears/newAux";
+import { callPost } from "../../sys/zGears/_engineMeltApis";
 
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -42,72 +43,29 @@ export async function bskyEngine(idGuilds: string[], cli: Client): Promise<void>
                 if (!chToSend) continue;
 
                 await wait(100);
-                await getFeed({ guild: bky.guild_id, ch: chToSend, lang: bky.lang, usrID: bky.bskyUserId, usrName: bky.bskyUserName, modo: bky.modo, lastPost: bky.lastPost }).catch(() => null);
+                const lango = bky.lang ?? undefined, lstPosto = bky.lastPost ?? undefined;
+                await process({ guild: bky.guild_id, ch: chToSend, lang: lango, usrID: bky.bskyUserId, usrName: bky.bskyUserName, modo: bky.modo, lstPost: lstPosto }).catch(() => null);
             } catch (e) { error(`Fallo el bskyEngine ${e}`, "BG.bskyFollow") }
         }
     }
 }
 
-//========================================== apiGet ========================================== //
-interface ApiData {
-    usrID: string,
-    usrName: string,
-    modo: boolean,
-    lastPost: string | null,
-    lang: string | null,
-    guild: string,
-    ch: GuildTextBasedChannel
-}
-
-async function getFeed(dta: ApiData) {
-    const modoGet = dta.modo ? "media" : "statuses";
-    const urlGet = `https://api.fxbsky.app/2/profile/${dta.usrID}/${modoGet}?count=20&lang=es`;
-
-    let getData: Response | null;
-    try { getData = await fetch(urlGet, { method: 'GET' }) }
-    catch (e: any) { error(`Fallo al obtener datos de ${dta.usrID}: ${e.message}`, "BG.bskyGetFeed"); return };
-    if (!getData.ok) return;
-
-    interface BSkyData { code?: number, results?: { id?: string, url?: string }[] };
-    const datJson = await getData.json() as BSkyData;
-    if (!datJson || datJson.code !== 200 || !datJson.results || datJson.results.length === 0) return;
-
-    const bskyPosts: string[] = [];
-    const lastIds = dta.lastPost?.split("#") ?? [];
-
-    for (const pst of datJson.results) {
-        if (pst.id && pst.url) {
-            if (lastIds.includes(pst.id)) break;
-            if (!dta.lastPost && bskyPosts.length >= 2) break;
-            bskyPosts.push(pst.url)
-        }
-    }
-
-    const topIds = datJson.results.slice(0, 4).map(r => r.id).filter(Boolean);
-    const lastPosIDs = topIds.length ? topIds.join('#') : "noLastPost";
-
-    await msgOutSend({ guild: dta.guild, ch: dta.ch, lang: dta.lang, bskyPosts, lastPosID: lastPosIDs, usrID: dta.usrID, usrName: dta.usrName }).catch(() => null);
-}
-
 // ========================================== outMsg ========================================== //
-interface msgOutSendIn {
-    guild: string,
-    ch: GuildTextBasedChannel,
-    lang: string | null,
-    usrID: string,
-    usrName: string,
-    bskyPosts: string[],
-    lastPosID: string,
-}
-
-async function msgOutSend(out: msgOutSendIn) {
+interface msgOutSendIn { guild: string, ch: GuildTextBasedChannel, lang?: string, usrID: string, usrName: string, lstPost?: string, modo: boolean };
+interface listok { lastPost: string, newLinks: string[] };
+async function process(out: msgOutSendIn) {
     try {
-        for (const exit of out.bskyPosts.reverse()) {
+        const getFollows = await callPost<listok>({ set: { user: out.usrID, isMedia: out.modo, lPost: out.lstPost }, terminal: "basky_follow" });
+        if (!getFollows) { error(`[Bsky-Follow]: Fallo el llamado de nuevos post. Server: ${out.guild} | User: ${out.usrID}`); return };
+        if (!getFollows.newLinks.length) { debug(`[Bsky-Follow]: No hay posts nuevos del User: ${out.usrID} | Server ${out.guild}`); return };
+
+        for (const exit of getFollows.newLinks.reverse()) {
             const linTL = out.lang ? `${exit}/${out.lang}` : exit;
-            await outBGprocess({ orgLink: exit, newLink: linTL, sujeto: out.usrName, ch: out.ch, service: "bsky.app", guild: out.guild, title: "post" }).catch((e: any) => { error(`Fallo en el envio del post Bsky. ${e.message}`, "BG.bskySend") });;
+            await outBGprocess({ orgLink: exit, newLink: linTL, sujeto: out.usrName, ch: out.ch, service: "bsky.app", guild: out.guild, title: "post" })
+                .catch((e: any) => { error(`[Bsky-Follow]:Fallo en el envio del post Bsky. ${e.message}`, "BG.bskySend") });;
             await wait(100);
         }
 
-        await updateBskyLastPost({ guild_id: out.guild, user_id: out.usrID, post_id: out.lastPosID });
+        await updateBskyLastPost({ guild_id: out.guild, user_id: out.usrID, post_id: getFollows.lastPost });
     } catch (e: any) { error(e, "BG.bskySend") }
 }

@@ -3,6 +3,7 @@ import { deleteFollowTweet, followTweetonGuild, updateFollowTweet } from "../../
 import { debug, error } from "../../sys/logging";
 import { stillOn } from "../../sys/zGears/auxiliares";
 import { outBGprocess } from "../../sys/zGears/newAux";
+import { callPost } from "../../sys/zGears/_engineMeltApis";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 // ===================== Engine ===================== //
@@ -21,16 +22,15 @@ export async function initFolloX(guilds: string[], cli: Client): Promise<void> {
         if (!dta) continue;
 
         try { // work
-            for (const X of dta) {
-                const { id, guild_id, canal, xUser, lastPost, lang, onlyMedia } = X;
-                const idKch = `${guild_id}-${canal}`;
+            for (const twt of dta) {
+                const idKch = `${twt.guild_id}-${twt.canal}`;
 
                 let chToSend: GuildTextBasedChannel | null = null;
                 if (idKch in kacheCh) { chToSend = kacheCh[idKch]; }
                 else {
-                    const chekSrvCh = await stillOn({ cli, chkGuiId: guild_id, chkChID: canal });
+                    const chekSrvCh = await stillOn({ cli, chkGuiId: twt.guild_id, chkChID: twt.canal });
                     if (!chekSrvCh.ok) {
-                        if (chekSrvCh.erase) { await depurBD(guild_id, id, idKch); }
+                        if (chekSrvCh.erase) { await depurBD(twt.guild_id, twt.id, idKch); }
                         continue;
                     }
 
@@ -41,70 +41,28 @@ export async function initFolloX(guilds: string[], cli: Client): Promise<void> {
 
                 if (!chToSend) continue;
 
-                const newPost = await getting({ gremio: guild_id, userX: xUser, typeUserX: onlyMedia, lPost: lastPost }).catch(() => null);
-                if (!newPost) { continue }
-
-                msgSend({ ch: chToSend, guild: guild_id, tl: lang, xUser, lisTweets: newPost.lisTweets, lastPosID: newPost.lastPosID }).catch(() => null);
-                await wait(150)
+                const lang = twt.lang ?? undefined, lastPosID = twt.lastPost ?? undefined;
+                process({ ch: chToSend, guild: twt.guild_id, lang, xUser: twt.xUser, lastPosID, oMedia: twt.onlyMedia }).catch(() => null);
+                await wait(150);
             }
-        } catch (e) { error(`Fallo el checkTwitterFollow ${e}`, "BG.TwitterFollow") }
-    }
-}
+        } catch (e) { error(`Fallo el checkTwitterFollow ${e}`, "BG.TwitterFollow") };
+    };
+};
 
 // === msgSender === //
-interface msgSendIn { ch: GuildTextBasedChannel, guild: string, tl: string | null, xUser: string, lisTweets: string[]; lastPosID: string; }
-async function msgSend(dta: msgSendIn) {
-    for (const twt of dta.lisTweets.reverse()) {
-        const iswTL = dta.tl ? `${twt}/${dta.tl}` : twt;
-        await outBGprocess({ orgLink: twt, newLink: iswTL, sujeto: `@${dta.xUser}`, ch: dta.ch, service: "x.com", guild: dta.guild, title: "tweet" }).catch((e: any) => { error(`Fallo en el envio del tweet. ${e.message}`, "BG.TwitterFollow") });
+interface msgSendIn { ch: GuildTextBasedChannel, guild: string, lang?: string, xUser: string, lastPosID?: string, oMedia: boolean }
+interface listok { lastPost: string, newLinks: string[] }
+async function process(dta: msgSendIn) {
+    const getFollows = await callPost<listok>({ set: { user: dta.xUser, isMedia: dta.oMedia, lPost: dta.lastPosID }, terminal: "twitter_follow" });
+    if (!getFollows) return;
+    if (!getFollows.newLinks.length) { debug(`[X-Follows]: No hay posts nuevos del User: ${dta.xUser} | Server ${dta.guild}`); return };
+
+    for (const twt of getFollows.newLinks.reverse()) {
+        const iswTL = dta.lang ? `${twt}/${dta.lang}` : twt;
+        await outBGprocess({ orgLink: twt, newLink: iswTL, sujeto: `@${dta.xUser}`, ch: dta.ch, service: "x.com", guild: dta.guild, title: "tweet" })
+            .catch((e: any) => { error(`[X-Follows]: Fallo en el envio del tweet. ${e.message}`, "BG.TwitterFollow") });
         await wait(100);
-    }
+    };
 
-    await updateFollowTweet(dta.guild, dta.ch.id, dta.xUser, dta.lastPosID);
-}
-
-// === apiSolver === //
-interface todoInt { gremio: string, userX: string, typeUserX: boolean, lPost: string | null }
-async function getting(dta: todoInt): Promise<{ lisTweets: string[]; lastPosID: string; } | null> {
-    try {
-        const typePostGet = dta.typeUserX ? "media" : "statuses";
-        let resFetch: Response | null = null, att = 0
-        while (!resFetch) {
-            if (att >= 5) { debug(`Fallo el fetch a ${dta.userX}`, "BG.TwitterFollow"); return null; }
-            const response = await fetch(`https://api.fxtwitter.com/2/profile/${dta.userX}/${typePostGet}?count=15`, { method: 'GET' }).catch(() => null);
-            if (response && response.ok) resFetch = response;
-            await wait(50)
-            att++
-        }
-
-        if (!resFetch || !resFetch.ok) { return null; }
-
-        interface tweetData { code?: number, results?: { id?: string, url?: string }[] };
-        const data = await resFetch.json() as tweetData;
-        if (!data || data.code !== 200 || !data.results || data.results.length === 0) {
-            error(`Error en el fetch a @${dta.userX} del gremio: ${dta.gremio}`, "BG.TwitterFollow");
-            return null;
-        }
-
-        const lisTweets: string[] = [];
-        const ids = dta.lPost?.split("#") ?? [];
-
-        for (const x of data.results) {
-            if (x.url && x.id) {
-                if (ids.includes(x.id)) break;
-                if (!dta.lPost && lisTweets.length >= 2) break;
-                lisTweets.push(x.url);
-            }
-        }
-
-        const topIds = data.results.slice(0, 4).map(r => r.id).filter(Boolean);
-        const lastPosID = topIds.length ? topIds.join('#') : "noLastPost";
-
-        debug(`Se termino de verificar los post de: ${dta.userX} del gremio: ${dta.gremio}`, "BG.TwitterFollow")
-        return { lisTweets, lastPosID };
-
-    } catch (e: any) {
-        error(`Error al processar el follow del gremio: ${dta.gremio} | User: ${dta.userX} | Error: ${e.message}`, "BG.TwitterFollow");
-        return null;
-    }
-}
+    await updateFollowTweet(dta.guild, dta.ch.id, dta.xUser, getFollows.lastPost);
+};
