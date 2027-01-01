@@ -1,8 +1,9 @@
 import getPool from '../database';
 import { debug, error, info } from '../../logging';
+import { RowDataPacket } from 'mysql2';
 
 // ========================================================= masterKch ========================================================= //
-export const dataKC = new Map<string, Kancolle[]>();
+export const dataKC = new Map<string, Kancolle | null>();
 export interface Kancolle {
     guild: string; role: string | null;
     channel: string;
@@ -13,36 +14,60 @@ export interface Kancolle {
     mExp: { av: boolean; ntf: boolean };
     rank: { av: boolean; ntf: boolean };
     ver: { av: boolean; ntf: boolean };
+    launched: { av: boolean; ntf: boolean };
 }
 
-// ==== masterKch load ==== //
-export async function startKC(): Promise<boolean> {
-    try {
-        const pool = await getPool();
-        const [rows]: any = await pool.query("SELECT * FROM kc_conf");
-        dataKC.clear();
-        for (const db of rows) {
-            if (!dataKC.has(db.guild_id)) dataKC.set(db.guild_id, []);
-            dataKC.get(db.guild_id)!.push({
-                guild: db.guild_id,
-                role: db.role,
-                channel: db.channel,
-                pvp: JSON.parse(db.pvp),
-                quest: JSON.parse(db.quest),
-                oem: JSON.parse(db.oem),
-                mnt: JSON.parse(db.mnt),
-                mExp: JSON.parse(db.mExp),
-                rank: JSON.parse(db.rank),
-                ver: JSON.parse(db.ver)
-            });
+// ==== preload ==== //
+export async function preLoadKC(guildIds: string[]): Promise<void> {
+    if (!guildIds.length) return;
+    const startRun = Date.now();
+    const pool = await getPool();
+    const [rows] = await pool.query<RowDataPacket[]>(
+        "SELECT guild_id, role, channel, pvp, quest, oem, mnt, mExp, rank, ver, launched FROM kc_conf WHERE guild_id IN (?)",
+        [guildIds]
+    );
+
+    const pending = new Set(guildIds);
+    for (const r of rows) {
+        pending.delete(r.guild_id);
+        try { dataKC.set(r.guild_id, getKc(r)); }
+        catch (e: any) {
+            dataKC.set(r.guild_id, null);
+            error(`Fallo pre-load de Guild: ${r.guild_id}: ${e.message}`, "KancolleBD");
         }
-        const count = dataKC.size;
-        if (count > 0) info(`Kancolle configuraciones cargadas: ${count}`, "KancolleBD");
-        return true;
-    } catch (e) {
-        error(`Error al procesar configuración de Kancolle: ${e}`, "KancolleBD");
-        return false;
     }
+
+    for (const id of pending) dataKC.set(id, null);
+
+    const endRun = Date.now();
+    info(`[KC-BD]: Pre-carga de configuraciones completada. Tiempo: ${endRun - startRun}ms`, "KancolleBD");
+}
+
+// ==== masterKch list ==== //
+export async function getKCConfig(guild: string): Promise<Kancolle | null> {
+    const kch = dataKC.get(guild)
+    if (kch) return kch;
+
+    const pool = await getPool();
+    const rows = await pool
+        .query<RowDataPacket[]>("SELECT guild_id, role, channel, pvp, quest, oem, mnt, mExp, rank, ver, launched FROM kc_conf WHERE guild_id = ?", [guild])
+        .then(([result]) => result)
+        .catch((e: any) => {
+            error(`[KC-BD]: Error consultando configuraciobes de Guild: ${guild} | Error: ${e.message}`, "KancolleBD");
+            return null;
+        });
+
+    if (!rows) return null;
+
+    let out: Kancolle | null = null;
+    if (rows.length > 0) {
+        try { out = getKc(rows[0]); }
+        catch (e: any) { error(`[KC-BD]: Config corrupta para Guild: ${guild} | Error: ${e.message}`, "KancolleBD"); }
+    }
+
+    dataKC.set(guild, out);
+    debug(`[KC-BD]: Configuración cargada correctamente, Guild: ${guild}`, "KancolleBD");
+    return out;
 }
 
 // ==== masterKch add ==== //
@@ -50,14 +75,17 @@ export async function addBD(guildId: string, kcData: Kancolle) {
     try {
         const pool = await getPool();
         await pool.query(
-            `INSERT INTO kc_conf (guild_id, role, channel, pvp, quest, oem, mnt, mExp, rank, ver) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE role = VALUES(role), channel = VALUES(channel), pvp = VALUES(pvp), quest = VALUES(quest), oem = VALUES(oem), mnt = VALUES(mnt), mExp = VALUES(mExp), rank = VALUES(rank), ver = VALUES(ver)`,
-            [guildId, kcData.role, kcData.channel, JSON.stringify(kcData.pvp), JSON.stringify(kcData.quest), JSON.stringify(kcData.oem), JSON.stringify(kcData.mnt), JSON.stringify(kcData.mExp), JSON.stringify(kcData.rank), JSON.stringify(kcData.ver)]
+            `INSERT INTO kc_conf (guild_id, role, channel, pvp, quest, oem, mnt, mExp, rank, ver, launched) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE role = VALUES(role), channel = VALUES(channel), pvp = VALUES(pvp), quest = VALUES(quest), oem = VALUES(oem), mnt = VALUES(mnt), mExp = VALUES(mExp), rank = VALUES(rank), ver = VALUES(ver), launched = VALUES(launched)`,
+            [guildId, kcData.role, kcData.channel, JSON.stringify(kcData.pvp), JSON.stringify(kcData.quest), JSON.stringify(kcData.oem), JSON.stringify(kcData.mnt), JSON.stringify(kcData.mExp), JSON.stringify(kcData.rank), JSON.stringify(kcData.ver), JSON.stringify(kcData.launched)]
         );
-        dataKC.set(guildId, [kcData]);
-        debug(`Kancolle Config GUARDADA/ACTUALIZADA: Guild ${guildId}`, "KancolleBD");
-    } catch (err) {
-        error(`Error guardando Kancolle Config: ${err}`, "KancolleBD");
+
+        dataKC.set(guildId, kcData);
+        debug(`[KC-BD]: Config GUARDADA/ACTUALIZADA: Guild ${guildId}`, "KancolleBD");
+        return true;
+    } catch (e: any) {
+        error(`[KC-BD]: Fallo añadir a datos, Guild: ${guildId} | Error: ${e}`, "KancolleBD")
+        return false
     }
 }
 
@@ -66,18 +94,29 @@ export async function delKCBD(guildId: string) {
     try {
         const pool = await getPool();
         await pool.query(`DELETE FROM kc_conf WHERE guild_id = ?`, [guildId]);
-        dataKC.delete(guildId);
-        debug(`Kancolle Config ELIMINADA para Guild: ${guildId}`, "KancolleBD");
-    } catch (err) {
-        error(`Error eliminando Kancolle Config: ${err}`, "KancolleBD");
+        dataKC.set(guildId, null);
+        debug(`[KC-BD]: Kancolle Config ELIMINADA para Guild: ${guildId}`, "KancolleBD");
+    } catch (e: any) {
+        error(`[KC-BD]: Error eliminando Kancolle Config: ${e.message}`, "KancolleBD");
     }
 }
 
-// ==== masterKch list ==== //
-export async function getKCConfig(guild: string): Promise<Kancolle[]> {
-    if (dataKC.has(guild)) return dataKC.get(guild)!;
-    return [];
-}
+// === AUX === //
+function getKc(r: RowDataPacket): Kancolle {
+    return {
+        guild: r.guild_id,
+        role: r.role,
+        channel: r.channel,
+        pvp: JSON.parse(r.pvp),
+        quest: JSON.parse(r.quest),
+        oem: JSON.parse(r.oem),
+        mnt: JSON.parse(r.mnt),
+        mExp: JSON.parse(r.mExp),
+        rank: JSON.parse(r.rank),
+        ver: JSON.parse(r.ver),
+        launched: JSON.parse(r.launched)
+    }
+};
 
 // ========================================================= mantKche BD data ========================================================= //
 export let maint: KCmant = { lastMaintStart: null, maintNotified: false, lastNotificationTime: null, MaintEnd: null, version: null };

@@ -60,16 +60,16 @@ export async function handleMusicInteraction(interaction: ChatInputCommandIntera
         const commandName = interaction.commandName;
         switch (commandName) {
             case "play":
-                await handlePlay(interaction, lavalinkManager);
+                await handlePlay(interaction, lavalinkManager).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /music play: ${e}`) });
                 break;
             case "stop":
-                await handleStop(interaction, lavalinkManager);
+                await handleStop(interaction, lavalinkManager).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /music stop: ${e}`) });
                 break;
             case "skip":
-                await handleSkip(interaction, lavalinkManager);
+                await handleSkip(interaction, lavalinkManager).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /music skip: ${e}`) });
                 break;
             case "queue":
-                await handleQueue(interaction);
+                await handleQueue(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /music queue: ${e}`) });
                 break;
         }
     } catch (e) {

@@ -62,7 +62,7 @@ export async function mngrTables(pool: Pool) {
       youtube_channel_id VARCHAR(250) NOT NULL,
       youtube_channel_name VARCHAR(250) NOT NULL,
       rss_url VARCHAR(255) NOT NULL,
-      last_video_id VARCHAR(100),
+      last_video_id VARCHAR(255),
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY unique_guild_youtube (guild_id, youtube_channel_id)
     )
@@ -227,6 +227,7 @@ export async function mngrTables(pool: Pool) {
       mExp TEXT,
       rank TEXT,
       ver TEXT,
+      launched TEXT,
       UNIQUE KEY unique_guild_kancolle (guild_id)
     )
   `);
@@ -303,5 +304,15 @@ export async function mngrTables(pool: Pool) {
       UNIQUE INDEX idx_unique_bskyUser (guild_id, bskyUserId)
     )
   `);
-
+  // MSGlog
+  await pool.query(
+    `CREATE TABLE IF NOT EXISTS msgLog (
+    guild VARCHAR(255) PRIMARY KEY,
+    channel VARCHAR(255) NOT NULL,
+    enable BOOLEAN DEFAULT FALSE,
+    activo VARCHAR(255) NOT NULL,
+    ignoreCh VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`
+  );
 }

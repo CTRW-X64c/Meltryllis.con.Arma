@@ -1,11 +1,28 @@
-import { SlashCommandBuilder, PermissionFlagsBits, ChatInputCommandInteraction, MessageFlags, ChannelSelectMenuBuilder, LabelBuilder, ModalBuilder, ModalSubmitInteraction, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle, EmbedBuilder, Guild } from "discord.js";
+import { SlashCommandBuilder, PermissionFlagsBits, ChatInputCommandInteraction, MessageFlags, ChannelSelectMenuBuilder, LabelBuilder, ModalBuilder, ModalSubmitInteraction, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle, EmbedBuilder, Guild, AutocompleteInteraction } from "discord.js";
 import i18next from "i18next";
 import { hasPermission } from "../../sys/zGears/mPermission";
-import { addPixiFollow, deletePixi, guildPixiFollow } from "../../sys/DB-Engine/links/PixivData";
+import { addPixiFollow, deletePixi, guildPixiFollow } from "../../sys/DB-Engine/follows/PixivData";
 import { masterPerm } from "../../sys/zGears/auxiliares";
 import { countItems } from "../../sys/DB-Engine/database";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 import { error, debug } from "../../sys/logging";
+
+export async function pixList(auto: AutocompleteInteraction) {
+    const guild = auto.guildId;
+    if (!guild) { return auto.respond([]).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /pixivFollow Autocompletado: ${e.message}`); }); }
+
+    const focusedValue = auto.options.getFocused().toLowerCase().trim();
+    const getList = (await guildPixiFollow(guild)) ?? [];
+    const out = getList
+        .filter((x) => {
+            if (!focusedValue) return true;
+            return (x.pixiUserName.toLowerCase().includes(focusedValue) || String(x.id).includes(focusedValue));
+        })
+        .slice(0, 25)
+        .map((x) => ({ name: `ID: ${x.id} | @${x.pixiUserName}`.slice(0, 75), value: String(x.id), }));
+
+    await auto.respond(out).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /pixivFollow Autocompletado: ${e.message}`); });
+};
 
 export async function registerFollowPixiCommand(): Promise<SlashCommandBuilder[]> {
     const followPix = new SlashCommandBuilder()
@@ -14,7 +31,8 @@ export async function registerFollowPixiCommand(): Promise<SlashCommandBuilder[]
         .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
         .addSubcommand(s => s.setName("seguir").setDescription("Seguir usuario"))
         .addSubcommand(s => s.setName("lista").setDescription("Ver lista de usuarios seguidos"))
-        .addSubcommand(s => s.setName("dejar").setDescription("Dejar de seguir usuario"))
+        .addSubcommand(s => s.setName("dejar").setDescription("Dejar de seguir usuario")
+            .addStringOption(o => o.setName("lista").setDescription("Lista de usuarios siguendo").setRequired(true).setAutocomplete(true)))
     return [followPix] as SlashCommandBuilder[];
 }
 
@@ -33,11 +51,14 @@ export async function handlePixiFollowCommand(inter: ChatInputCommandInteraction
         const subcommand = inter.options.getSubcommand();
         switch (subcommand) {
             case "seguir":
-                await followPixModal(inter); break;
+                await followPixModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /pixivFollow seguir: ${e}`) });
+                break;
             case "lista":
-                await listPixFollow(inter, guild); break;
+                await listPixFollow(inter, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /pixivFollow lista: ${e}`) });
+                break;
             case "dejar":
-                removePixiModal(inter); break;
+                removePixiModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /pixivFollow dejar: ${e}`) });
+                break;
             default:
                 inter.reply({ content: i18next.t("common:Errores.switchGeneral"), flags: MessageFlags.Ephemeral })
         }
@@ -194,53 +215,21 @@ async function listPixFollow(i: ChatInputCommandInteraction, guild: Guild) {
 
 // ============================================================== deleteUSer ============================================================== //
 async function removePixiModal(i: ChatInputCommandInteraction) {
-    // ID
-    const idOp1 = new TextInputBuilder().setCustomId('id').setStyle(TextInputStyle.Short).setRequired(false).setPlaceholder("ID en /follow_pivix lista");
-    const idIn = new LabelBuilder().setLabel('ID del follow a eliminar').setTextInputComponent(idOp1);
-    // UserPivix
-    const userOp1 = new TextInputBuilder().setCustomId('usuario').setStyle(TextInputStyle.Short).setRequired(false).setPlaceholder("ej: pixiv.net/en/users/128194022");
-    const userIn = new LabelBuilder().setLabel('Usuario de Pivix').setTextInputComponent(userOp1);
-    // Out
-    const modal = new ModalBuilder().setCustomId(`Pixi_RMV_${i.id}`).setTitle('Remover follow de Pivix').addLabelComponents(idIn, userIn);
-    await i.showModal(modal);
-    // == // == // FINAL MODAL // == // == //
-    const submitInt = await i.awaitModalSubmit({
-        filter: (submitInt) => submitInt.customId === `Pixi_RMV_${i.id}` && submitInt.user.id === i.user.id,
-        time: 120_000, // 2 min
-    }).catch((e: any) => {
-        debug(`Modal PixiRemov error ${e.message}`);
-        i.followUp({ content: '⏱️ ¡El formulario expiró después de 2 minutos; si fue intencional, ignora esta notificación!', flags: MessageFlags.Ephemeral });
-    }) as ModalSubmitInteraction;
-    if (!submitInt) return;
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    const guild = i.guild
+    if (!guild) { await i.editReply({ content: i18next.t("common:Errores.noGuild") }); return; }
 
-    try {
-        await submitInt.deferReply({ flags: MessageFlags.Ephemeral });
-        const id = submitInt.fields.getTextInputValue("id").trim() || undefined;
-        const user = submitInt.fields.getTextInputValue("usuario") || undefined;
-        if (!id && !user) { submitInt.editReply("Debes proporcionar un ID o un Usuario para eliminar el follow!"); return; }
-        let validUser: string | undefined = undefined, doNumber: number | undefined = undefined;
-        if (id) {
-            const strNum = parseInt(id, 10);
-            doNumber = !isNaN(strNum) ? strNum : undefined;
-            if (!doNumber) { submitInt.editReply("El ID debe ser un numero!"); return; }
-        }
-        else {
-            if (user) {
-                const usrChk = await chkuser(user, true);
-                if (usrChk.ok) { validUser = usrChk.userId; }
-                else { submitInt.editReply("El usuario parece incorrecto, el usuario es numerico!"); return; }
-                if (!validUser) { submitInt.editReply(`El usuario ${user} no es valido!`); return; }
-            }
-        }
+    const id = i.options.getString("lista", true)
+    const numID = Number(id);
 
-        const eraser = await deletePixi({ gldPi: submitInt.guild!.id, idPi: doNumber, usrPi: validUser });
-        if (eraser) submitInt.editReply(`Se elimino el follow con el ${doNumber ? `ID: ${id}` : `Usuario: ${validUser}`}`)
-        else submitInt.editReply(`No sepudo borrar el follow con el ${doNumber ? `ID: ${id}` : `Usuario: ${validUser}`}`)
-
-    } catch (e: any) {
-        error(`Comando: /followX Remover | Guild: ${i.guild!.id} | Error: ${e.message}`);
-        submitInt.reply(`Algo salio mal al intentar borrar el follow!!`).catch(() => null);
+    if (!Number.isInteger(numID) || numID <= 0) {
+        await i.editReply({ content: "Parece que el usuario no existe o fue eliminado durante la generación de la lista.", }).catch(() => null);
+        return;
     }
+
+    const okErase = await deletePixi({ gldPi: guild.id, idPi: numID });
+    if (okErase) { await i.editReply({ content: `Follow eliminado exitosamente!` }); }
+    else { await i.editReply({ content: "Ocurrio un error al eliminar el Follow!" }); }
 }
 
 // ============================================================== AUX ============================================================== //

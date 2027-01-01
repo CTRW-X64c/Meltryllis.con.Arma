@@ -10,7 +10,7 @@ import { adminChannel } from "./auxiliares";
 import { addStatusBD, addTempStatus, changeTimmer, clerTempStatus, deleteStatusBD, listStatus, setiState } from "./setStatus";
 import { addSite, deleteSite, deletLast, editDomain, embedingList } from "../embedding/domainChecker";
 import lavalinkManager, { addNodeBD, removeNodeBD, listNode } from "../../bgProcess/lavalinkConnect";
-import { chkServices, list, newTimmerService, restartService, restore } from "./_managerServices";
+import { list, newTimmerService, restartService, restore } from "./_managerServices";
 import { entersState, getVoiceConnection, joinVoiceChannel, VoiceConnectionStatus } from "@discordjs/voice";
 
 /* ================================================================== Listado de comandos ================================================================== */
@@ -829,13 +829,13 @@ async function timmerServices(interaction: ChatInputCommandInteraction, data: st
 
             case "reset": {
                 if (!validServices.includes(tim)) { await interaction.editReply({ content: "❌ ¡No existe un servicio registrado con ese nombre!", embeds: [emb] }); return; }
-                const timmerRest = await restartService(tim as chkServices, interaction.client);
+                const timmerRest = await restartService(tim, interaction.client);
                 await interaction.editReply(timmerRest); return;
             }
 
             case "restore": {
                 if (!validServices.includes(tim)) { await interaction.editReply({ content: "❌ ¡No existe un servicio registrado con ese nombre!", embeds: [emb] }); return; }
-                const timmerRes = await restore(tim as chkServices, interaction.client);
+                const timmerRes = await restore(tim, interaction.client);
                 await interaction.editReply(timmerRes); return;
             }
 

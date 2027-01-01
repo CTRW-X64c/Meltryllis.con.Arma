@@ -1,11 +1,9 @@
 // src/client/coreCommands/mangadexChek.ts
 import { Client, GuildTextBasedChannel } from 'discord.js';
-import { getAllMangadexFeeds, updateMangadexFeedLastChapter, MangadexFeed, removeMangadexFeed } from '../sys/DB-Engine/links/Mangadex';
-import { error, debug } from '../sys/logging';
-import { stillOn } from '../sys/zGears/auxiliares';
+import { updateMangadexFeedLastChapter, MangadexFeed, removeMangadexFeed, getMangadexFeeds } from '../../sys/DB-Engine/follows/Mangadex';
+import { error, debug } from '../../sys/logging';
+import { stillOn } from '../../sys/zGears/auxiliares';
 
-const BATCH_SIZE = 10; // Número de feeds a procesar por ciclo
-let currentFeedIndex = 0;
 interface RSSItem {
     title: string;
     link: string;
@@ -95,21 +93,14 @@ async function sendMangaUpdate(channel: GuildTextBasedChannel, feed: MangadexFee
     } catch (err) { debug(`[Mangadex Check] No se pudo enviar mensaje al canal ${feed.channel_id}: ${err}`, "MangadexCheck") }
 }
 
-export async function checkMangadexFeeds(client: Client) {
-    try {
-        debug("[Mangadex Checker]: Iniciando ciclo de revisión de feeds...");
-        const allFeeds = await getAllMangadexFeeds();
-        if (allFeeds.length === 0) return;
-        if (currentFeedIndex >= allFeeds.length) currentFeedIndex = 0;
-
-        const feedsToProcess = allFeeds.slice(currentFeedIndex, currentFeedIndex + BATCH_SIZE);
-        debug(`[Mangadex Check] Revisando ${feedsToProcess.length} mangas...`, "MangadexCheck");
-
-        await Promise.all(feedsToProcess.map(feed => processSingleFeed(client, feed)));
-        currentFeedIndex += BATCH_SIZE;
-    } catch (err) { error(`[Mangadex Check] Error general: ${err}`, "MangadexCheck") }
-}
-
-export function startMangadexChecker(client: Client) {
-    checkMangadexFeeds(client).catch(err => error(`Error al iniciar Mangadex: ${err}`))
+export async function startMangadexChecker(guildsId: string[], client: Client) {
+    for (const guild of guildsId) {
+        const allFeeds = await getMangadexFeeds(guild);
+        if (!allFeeds) continue;
+        allFeeds.forEach(async (feed) => {
+            await processSingleFeed(client, feed).catch((e: any) => {
+                error(`Error al procesar feed ${feed.manga_title} en gremio ${guild}: ${e}`, "MangadexCheck");
+            });
+        });
+    }
 }

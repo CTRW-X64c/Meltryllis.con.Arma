@@ -29,34 +29,37 @@ export async function registerTestCommand(): Promise<SlashCommandBuilder[]> {
 
 const isRunning = new Map<string, boolean>()
 export async function handleTestCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral })
   const { guild, channel } = interaction;
-  if (!guild) { await interaction.reply(i18next.t("common:Errores.noGuild")); return; }
-  if (!channel) { await interaction.reply(i18next.t("common:Errores.noChannel")); return; }
+  if (!guild) { await interaction.editReply(i18next.t("common:Errores.noGuild")); return; }
+  if (!channel) { await interaction.editReply(i18next.t("common:Errores.noChannel")); return; }
 
   try {
     const isAllowed = await hasPermission(interaction, interaction.commandName);
-    if (!isAllowed) { await interaction.reply({ content: i18next.t("common:Errores.isAllowed"), flags: MessageFlags.Ephemeral, }); return; }
+    if (!isAllowed) { await interaction.editReply({ content: i18next.t("common:Errores.isAllowed") }); return; }
 
-    if (isRunning.get(guild.id)) { await interaction.reply({ content: i18next.t("common:Errores.isRunning", { a1: interaction.commandName }), flags: MessageFlags.Ephemeral }); return; };
+    if (isRunning.get(guild.id)) { await interaction.editReply({ content: i18next.t("common:Errores.isRunning", { a1: interaction.commandName }) }); return; };
     isRunning.set(guild.id, true)
 
     const mode = interaction.options.getString("mode") ?? "masterperm";
     switch (mode) {
       case "masterperm": // fix?
-        await guildPermision(interaction, channel, guild);
+        await guildPermision(interaction, channel, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /test masterperm: ${e}`) });
         break;
       case "tstCh": //fix
-        await allChannels(interaction, guild);
+        await allChannels(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /test tstCh: ${e}`) });
         break;
       case "embed": // fix
-        await ComEmbed(interaction, guild);
+        await ComEmbed(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /test embed: ${e}`) });
         break;
       case "workhere": // add
-        await workeHere(interaction, guild);
+        await workeHere(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /test workhere: ${e}`) });
         break;
       case "chekdimains":
-        await ChekDomainsTest(interaction);
+        await ChekDomainsTest(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /test chekdimains: ${e}`) });
         break;
+      default:
+        await interaction.editReply({ content: i18next.t("common:Errores.switch_catch_err", { a1: interaction.commandName }) }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /test switch: ${e}`) });
     }
 
   } catch (err) {
@@ -68,8 +71,6 @@ export async function handleTestCommand(interaction: ChatInputCommandInteraction
 
 /* ========================= Permisos Generales ========================= */
 async function guildPermision(interaction: ChatInputCommandInteraction, channel: TextBasedChannel, guild: Guild): Promise<void> {
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
   const embed = new EmbedBuilder().setTitle("TEST DE PERMISOS GENERALES!");
   const genPrm = masterPerm(guild, "viewCh|sendMsg|addlink|msgManager|readMsg|reactions|roles|chManager");
 
@@ -102,8 +103,6 @@ async function guildPermision(interaction: ChatInputCommandInteraction, channel:
 
 /* ========================= Todos los coanels ========================= */
 async function allChannels(interaction: ChatInputCommandInteraction, guild: Guild): Promise<void> {
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
   const emb = new EmbedBuilder().setTitle("TEST DE PERMISOS POR CANAL!").setDescription("\`Solo se muestran los canales que no tengan los permisos necesarios!\`");
 
   const listTxtCh: string[] = [];
@@ -138,8 +137,6 @@ async function allChannels(interaction: ChatInputCommandInteraction, guild: Guil
 
 /* ========================= Embedes Set ========================= */
 async function ComEmbed(interaction: ChatInputCommandInteraction, guild: Guild): Promise<void> {
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
   const items: string[] = [];
   const rcc = await getGuildReplacementConfig(guild.id);
   const keyList = rMetaList.map((lcl) => lcl.dbKey);
@@ -161,8 +158,6 @@ async function ComEmbed(interaction: ChatInputCommandInteraction, guild: Guild):
 
 /* ========================= workHere ========================= */
 async function workeHere(interaction: ChatInputCommandInteraction, guild: Guild) {
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
   const configMap = await getConfigMap();
   const gilConf = configMap.get(guild.id)
 
@@ -182,7 +177,6 @@ async function workeHere(interaction: ChatInputCommandInteraction, guild: Guild)
 
 /* ========================= NeTest ========================= */
 export async function ChekDomainsTest(interaction: ChatInputCommandInteraction): Promise<void> {
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   try {
     const chkBd = await getGuildLimits(interaction.guildId!)
     const noLimit = chkBd.chkDomain === true;

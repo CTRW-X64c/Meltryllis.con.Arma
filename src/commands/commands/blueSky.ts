@@ -1,11 +1,28 @@
-import { ChannelSelectMenuBuilder, ChatInputCommandInteraction, EmbedBuilder, Guild, LabelBuilder, MessageFlags, ModalBuilder, ModalSubmitInteraction, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { AutocompleteInteraction, ChannelSelectMenuBuilder, ChatInputCommandInteraction, EmbedBuilder, Guild, LabelBuilder, MessageFlags, ModalBuilder, ModalSubmitInteraction, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import i18next from "i18next";
 import { hasPermission } from "../../sys/zGears/mPermission";
 import { error, debug } from "../../sys/logging";
 import { countItems } from "../../sys/DB-Engine/database";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 import { masterPerm } from "../../sys/zGears/auxiliares";
-import { addFollowBSky, deleteBskyFollow, getGuildBSky } from "../../sys/DB-Engine/links/blueSkya";
+import { addFollowBSky, deleteBskyFollow, getGuildBSky } from "../../sys/DB-Engine/follows/blueSkya";
+
+export async function bskyListAuto(auto: AutocompleteInteraction) {
+    const guild = auto.guildId;
+    if (!guild) { return auto.respond([]).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky Autocompletado: ${e.message}`); }); }
+
+    const focusedValue = auto.options.getFocused().toLowerCase().trim();
+    const getList = (await getGuildBSky(guild)) ?? [];
+    const out = getList
+        .filter((x) => {
+            if (!focusedValue) return true;
+            return (x.bskyUserName.toLowerCase().includes(focusedValue) || String(x.id).includes(focusedValue));
+        })
+        .slice(0, 25)
+        .map((x) => ({ name: `ID: ${x.id} | @${x.bskyUserName}`.slice(0, 75), value: String(x.id), }));
+
+    await auto.respond(out).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky Autocompletado: ${e.message}`); });
+};
 
 export async function registerBSkyCommand(): Promise<SlashCommandBuilder[]> {
     const BSky = new SlashCommandBuilder()
@@ -14,7 +31,8 @@ export async function registerBSkyCommand(): Promise<SlashCommandBuilder[]> {
         .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
         .addSubcommand(s => s.setName("seguir").setDescription("Seguir usuario"))
         .addSubcommand(s => s.setName("lista").setDescription("Ver lista de usuarios seguidos"))
-        .addSubcommand(s => s.setName("dejar").setDescription("Dejar de seguir usuario"))
+        .addSubcommand(s => s.setName("dejar").setDescription("Dejar de seguir usuario")
+            .addStringOption(o => o.setName("lista").setDescription("Lista de usuarios siguiendo").setRequired(true).setAutocomplete(true)))
     return [BSky] as SlashCommandBuilder[];
 }
 
@@ -33,13 +51,16 @@ export async function handleBSkyCommand(inter: ChatInputCommandInteraction) {
         const subcommand = inter.options.getSubcommand();
         switch (subcommand) {
             case "seguir":
-                await baskyModal(inter); break;
+                await baskyModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky segui: ${e}`) });
+                break;
             case "lista":
-                await bskyList(inter, guild); break;
+                await bskyList(inter, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky lista: ${e}`) });
+                break;
             case "dejar":
-                baskyDelete(inter); break;
+                baskyDelete(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky dejar: ${e}`) });
+                break;
             default:
-                inter.editReply({ content: i18next.t("common:Errores.switchGeneral") })
+                inter.editReply({ content: i18next.t("common:Errores.switchGeneral") }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /bsky switch: ${e}`) })
         }
     } catch (e: any) {
         error(`Comando: /bsky SWITCH | Guild: ${inter.guild!.id} | Error: ${e.message}`);
@@ -198,51 +219,22 @@ async function bskyList(i: ChatInputCommandInteraction, guild: Guild) {
 
 // ======================= removeFollow ======================= //
 async function baskyDelete(i: ChatInputCommandInteraction) {
-    // ID
-    const idOp1 = new TextInputBuilder().setCustomId('id').setStyle(TextInputStyle.Short).setRequired(false).setPlaceholder("ID en /follow_twitter lista");
-    const idIn = new LabelBuilder().setLabel('ID del follow a eliminar').setTextInputComponent(idOp1);
-    // User X|Twitter
-    const userOp1 = new TextInputBuilder().setCustomId('usuario').setStyle(TextInputStyle.Short).setRequired(false).setPlaceholder("ej: @x | x.com/x | x");
-    const userIn = new LabelBuilder().setLabel('Usuario de BSky').setTextInputComponent(userOp1);
-    // Out
-    const modal = new ModalBuilder().setCustomId(`BSky_RM${i.id}`).setTitle('Remover BSky follow').addLabelComponents(idIn, userIn);
-    await i.showModal(modal);
-    // == // == // FINAL MODAL // == // == //
-    const submitInt = await i.awaitModalSubmit({
-        filter: (submitInt) => submitInt.customId === `BSky_RM${i.id}` && submitInt.user.id === i.user.id,
-        time: 120_000, // 2 min
-    }).catch((e: any) => {
-        debug(`Modal BSky_RM error ${e.message}`);
-        i.followUp({ content: '⏱️ ¡El formulario expiró después de 2 minutos; si fue intencional, ignora esta notificación!', flags: MessageFlags.Ephemeral });
-    }) as ModalSubmitInteraction;
-    if (!submitInt) return;
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    const guild = i.guild
+    if (!guild) { await i.editReply({ content: i18next.t("common:Errores.noGuild") }); return; }
 
-    try {
-        await submitInt.deferReply({ flags: MessageFlags.Ephemeral });
-        const id = submitInt.fields.getTextInputValue("id").trim() || undefined;
-        const user = submitInt.fields.getTextInputValue("usuario") || undefined;
-        if (!id && !user) { submitInt.editReply("Debes proporcionar un ID o el ID de usuario de BSky!"); return; }
-        let validUser: string | undefined = undefined, doNumber: number | undefined = undefined;
-        if (id) {
-            const strNum = parseInt(id, 10);
-            doNumber = !isNaN(strNum) ? strNum : undefined;
-            if (!doNumber) { submitInt.editReply("El ID debe ser un numero!"); return; }
-        }
-        else {
-            if (user) validUser = (await userCheck(user)).id
-            else { submitInt.editReply("Debes proporcionar el ID en lista o un Usuario para eliminar el follow!"); return; }
-            if (!validUser) { submitInt.editReply(`El usuario ${user} no es valido!`); return; }
-        }
+    const id = i.options.getString("lista", true)
+    const numID = Number(id);
 
-        const eraser = await deleteBskyFollow({ gremio: submitInt.guild!.id, id: doNumber, userId: validUser })
-        if (eraser) submitInt.editReply(`Se elimino el follow con el ${doNumber ? `ID: ${id}` : `Usuario: @${validUser}`}`)
-        else submitInt.editReply(`No sepudo borrar el follow con el ${doNumber ? `ID: ${id}` : `Usuario: @${validUser}`}`)
-
-    } catch (e: any) {
-        error(`Comando: /followX Remover | Guild: ${i.guild!.id} | Error: ${e.message}`);
-        submitInt.reply(`Algo salio mal al intentar borrar el follow!!`).catch(() => null);
+    if (!Number.isInteger(numID) || numID <= 0) {
+        await i.editReply({ content: "Parece que el usuario no existe o fue eliminado durante la generación de la lista.", }).catch(() => null);
+        return;
     }
-}
+
+    const okErase = await deleteBskyFollow({ gremio: guild.id, id: numID });
+    if (okErase) { await i.editReply({ content: "Follow eliminado exitosamente!" }); }
+    else { await i.editReply({ content: "Ocurrio un error al eliminar el Follow!" }); }
+};
 
 // =============================== Aux =============================== // 
 async function userCheck(userX: string): Promise<{ ok: boolean, name?: string, id?: string }> {

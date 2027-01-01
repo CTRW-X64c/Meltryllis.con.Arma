@@ -90,28 +90,25 @@ export async function handlePostCommand(interaction: ChatInputCommandInteraction
         const subcommand = interaction.options.getSubcommand();
         switch (subcommand) {
             case "msg":
-                await PostMsg(interaction);
+                await PostMsg(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /post msg: ${e}`) });
                 break;
             case "copy":
-                await PostCopy(interaction);
+                await PostCopy(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /post copy: ${e}`) });
                 break;
             case "edit":
-                await PostEdit(interaction);
+                await PostEdit(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /post edit: ${e}`) });
                 break;
             case "reply":
-                await PostReply(interaction);
+                await PostReply(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /post reply: ${e}`) });
                 break;
             case "embed":
-                await PostEmbed(interaction);
+                await PostEmbed(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /post embed: ${e}`) });
                 break;
             case "react":
-                await addReact(interaction);
+                await addReact(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /post react: ${e}`) });
                 break;
             default:
-                await interaction.reply({
-                    content: i18next.t("commands:post.interacciones.not_found"),
-                    flags: MessageFlags.Ephemeral
-                });
+                await interaction.reply({ content: i18next.t("commands:post.interacciones.not_found"), flags: MessageFlags.Ephemeral }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /post switch: ${e}`) });
                 break;
         }
     } catch (e) {
@@ -770,7 +767,7 @@ async function addReact(interaction: ChatInputCommandInteraction) {
     }
 
     const getRolemoji = await getRoleAssignments(guild.id);
-    const isOnRoleMoji = Array.from(getRolemoji.values()).some((r) => r.messageId === idMsg);
+    const isOnRoleMoji = getRolemoji ? Array.from(getRolemoji.values()).some((r) => r.messageId === idMsg) : false;
     if (isOnRoleMoji) {
         await interaction.reply({ content: "No puedo reaccionar en mensajes asociados con /rolemoji.", flags: MessageFlags.Ephemeral }).catch(() => null);
         return;

@@ -1,11 +1,28 @@
-import { ChannelSelectMenuBuilder, ChatInputCommandInteraction, EmbedBuilder, Guild, LabelBuilder, MessageFlags, ModalBuilder, ModalSubmitInteraction, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { AutocompleteInteraction, ChannelSelectMenuBuilder, ChatInputCommandInteraction, EmbedBuilder, Guild, LabelBuilder, MessageFlags, ModalBuilder, ModalSubmitInteraction, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import i18next from "i18next";
 import { hasPermission } from "../../sys/zGears/mPermission";
 import { error, debug } from "../../sys/logging";
-import { addFollowTweet, checFollowUser, deleteFollowTweet, followTweetonGuild } from "../../sys/DB-Engine/links/followTweet";
+import { addFollowTweet, checFollowUser, deleteFollowTweet, followTweetonGuild } from "../../sys/DB-Engine/follows/followTweet";
 import { countItems } from "../../sys/DB-Engine/database";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 import { masterPerm } from "../../sys/zGears/auxiliares";
+
+export async function twitList(auto: AutocompleteInteraction) {
+    const guild = auto.guildId;
+    if (!guild) { return auto.respond([]).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX Autocompletado: ${e.message}`); }); }
+
+    const focusedValue = auto.options.getFocused().toLowerCase().trim();
+    const getList = (await followTweetonGuild(guild)) ?? [];
+    const out = getList
+        .filter((x) => {
+            if (!focusedValue) return true;
+            return (x.xUser.toLowerCase().includes(focusedValue) || String(x.id).includes(focusedValue));
+        })
+        .slice(0, 25)
+        .map((x) => ({ name: `ID: ${x.id} | @${x.xUser}`.slice(0, 75), value: String(x.id), }));
+
+    await auto.respond(out).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX Autocompletado: ${e.message}`); });
+};
 
 export async function registerFollowXCommand(): Promise<SlashCommandBuilder[]> {
     const followX = new SlashCommandBuilder()
@@ -14,7 +31,8 @@ export async function registerFollowXCommand(): Promise<SlashCommandBuilder[]> {
         .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
         .addSubcommand(s => s.setName("seguir").setDescription("Seguir usuario"))
         .addSubcommand(s => s.setName("lista").setDescription("Ver lista de usuarios seguidos"))
-        .addSubcommand(s => s.setName("dejar").setDescription("Dejar de seguir usuario"))
+        .addSubcommand(s => s.setName("dejar").setDescription("Dejar de seguir usuario")
+            .addStringOption(o => o.setName("lista").setDescription("Lista de usuarios siguendo").setRequired(true).setAutocomplete(true)))
     return [followX] as SlashCommandBuilder[];
 }
 
@@ -33,13 +51,16 @@ export async function handleFollowXCommand(inter: ChatInputCommandInteraction) {
         const subcommand = inter.options.getSubcommand();
         switch (subcommand) {
             case "seguir":
-                await followXModal(inter); break;
+                await followXModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX seguir: ${e}`) });
+                break;
             case "lista":
-                await listFollow(inter, guild); break;
+                await listFollow(inter, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX lista: ${e}`) });
+                break;
             case "dejar":
-                removeFollowModal(inter); break;
+                removeFollowModal(inter).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX dejar: ${e}`) });
+                break;
             default:
-                inter.editReply({ content: i18next.t("common:Errores.switchGeneral") })
+                inter.editReply({ content: i18next.t("common:Errores.switchGeneral") }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /followX switch: ${e}`) });
         }
     } catch (e: any) {
         error(`Comando: /followX SWITCH | Guild: ${inter.guild!.id} | Error: ${e.message}`);
@@ -225,56 +246,29 @@ async function listFollow(i: ChatInputCommandInteraction, guild: Guild) {
 }
 // ======================= removeFollow ======================= //
 async function removeFollowModal(i: ChatInputCommandInteraction) {
-    // ID
-    const idOp1 = new TextInputBuilder().setCustomId('id').setStyle(TextInputStyle.Short).setRequired(false).setPlaceholder("ID en /follow_twitter lista");
-    const idIn = new LabelBuilder().setLabel('ID del follow a eliminar').setTextInputComponent(idOp1);
-    // User X|Twitter
-    const userOp1 = new TextInputBuilder().setCustomId('usuario').setStyle(TextInputStyle.Short).setRequired(false).setPlaceholder("ej: @x | x.com/x | x");
-    const userIn = new LabelBuilder().setLabel('Usuario de X/Twitter').setTextInputComponent(userOp1);
-    // Out
-    const modal = new ModalBuilder().setCustomId(`followXR_${i.id}`).setTitle('Remover Follow de X/Twitter').addLabelComponents(idIn, userIn);
-    await i.showModal(modal);
-    // == // == // FINAL MODAL // == // == //
-    const submitInt = await i.awaitModalSubmit({
-        filter: (submitInt) => submitInt.customId === `followXR_${i.id}` && submitInt.user.id === i.user.id,
-        time: 120_000, // 2 min
-    }).catch((e: any) => {
-        debug(`Modal FolloXremove error ${e.message}`);
-        i.followUp({ content: '⏱️ ¡El formulario expiró después de 2 minutos; si fue intencional, ignora esta notificación!', flags: MessageFlags.Ephemeral });
-    }) as ModalSubmitInteraction;
-    if (!submitInt) return;
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    const guild = i.guild
+    if (!guild) { await i.editReply({ content: i18next.t("common:Errores.noGuild") }); return; }
 
-    try {
-        await submitInt.deferReply({ flags: MessageFlags.Ephemeral });
-        const id = submitInt.fields.getTextInputValue("id").trim() || undefined;
-        const user = submitInt.fields.getTextInputValue("usuario") || undefined;
-        if (!id && !user) { submitInt.editReply("Debes proporcionar un ID o un Usuario para eliminar el follow!"); return; }
-        let validUser: string | undefined = undefined, doNumber: number | undefined = undefined;
-        if (id) {
-            const strNum = parseInt(id, 10);
-            doNumber = !isNaN(strNum) ? strNum : undefined;
-            if (!doNumber) { submitInt.editReply("El ID debe ser un numero!"); return; }
-        }
-        else {
-            if (user) validUser = await userCheck(user)
-            else { submitInt.editReply("Debes proporcionar el ID en lista o un Usuario para eliminar el follow!"); return; }
-            if (!validUser) { submitInt.editReply(`El usuario ${user} no es valido!`); return; }
-        }
+    const id = i.options.getString("lista", true)
+    const numID = Number(id);
 
-        const eraser = await deleteFollowTweet({ gremio: submitInt.guild!.id, id: doNumber, xUser: validUser })
-        if (eraser) submitInt.editReply(`Se elimino el follow con el ${doNumber ? `ID: ${id}` : `Usuario: @${validUser}`}`)
-        else submitInt.editReply(`No sepudo borrar el follow con el ${doNumber ? `ID: ${id}` : `Usuario: @${validUser}`}`)
-
-    } catch (e: any) {
-        error(`Comando: /followX Remover | Guild: ${i.guild!.id} | Error: ${e.message}`);
-        submitInt.reply(`Algo salio mal al intentar borrar el follow!!`).catch(() => null);
+    if (!Number.isInteger(numID) || numID <= 0) {
+        await i.editReply({ content: "Parece que el usuario no existe o fue eliminado durante la generación de la lista.", }).catch(() => null);
+        return;
     }
-}
+
+    const okErase = await deleteFollowTweet({ gremio: guild.id, id: numID });
+    if (okErase) { await i.editReply({ content: "Follow eliminado exitosamente!" }); }
+    else { await i.editReply({ content: "Ocurrio un error al eliminar el Follow!" }); }
+};
 
 // =============================== Aux =============================== // 
 interface fCheck { code?: number, user?: fUser }
+interface altChek { code?: number, results?: { author: fUser }[] }
 interface fUser { screen_name?: string, url?: string }
 async function userCheck(userX: string): Promise<string | undefined> {
+    const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
     const testin = (u: string): string | undefined => {
         const cleanUsr = u.match(/(?:https?:\/\/(?:www\.)?(?:twitter|x)\.com\/|@?)([a-zA-Z0-9_]{1,15})/i);
         return cleanUsr ? cleanUsr[1].trim() : undefined
@@ -290,15 +284,34 @@ async function userCheck(userX: string): Promise<string | undefined> {
         let aFetch: fUser | null = null;
         let attempt = 0;
         while (!aFetch && attempt < 5) {
-            const xChek = await fetch(`https://api.fxtwitter.com/2/profile/${chekUserX}`, { method: 'GET' }).catch(() => { return null });
+            const xChek = await fetch(`https://api.fxtwitter.com/2/profile/${chekUserX}?about_account=1`, { method: 'GET' }).catch(() => { return null });
             if (xChek && xChek.ok) {
                 const codFe = await xChek.json() as fCheck;
                 if (codFe.code === 200 && codFe.user) { aFetch = codFe.user };
+            } else {
+                await wait(100);
+                const newTry = await fetch(`https://api.fxtwitter.com/2/profile/${chekUserX}/statuses?count=1`, { method: 'GET' }).catch(() => null);
+                if (newTry && newTry.ok) {
+                    const newJson = await newTry.json() as altChek;
+                    const dtaSrch = newJson.results?.[0].author ?? null;
+                    if (newJson.code === 200 && dtaSrch) { aFetch = dtaSrch };
+                };
             };
 
             attempt++;
 
-            if (!aFetch && attempt < 5) { await new Promise(resolve => setTimeout(resolve, 200)); }
+            if (!aFetch && attempt < 5) { await wait(250) };
+        }
+
+        if (!aFetch) {
+            const finalAtt = await fetch(`https://api.fxtwitter.com/2/profile/${chekUserX}/about`).catch(() => null);
+            if (finalAtt && finalAtt.ok) {
+                const finalJson = await finalAtt.json() as { code: number }
+                if (finalJson.code === 200) {
+                    aFetch = { screen_name: chekUserX };
+                    debug(`[followX]: Usuario encontrado usando about; no se verifico nombre preciso. ${chekUserX} | input: ${userX}`);
+                }
+            };
         }
 
         if (aFetch) {
@@ -306,7 +319,7 @@ async function userCheck(userX: string): Promise<string | undefined> {
             else if (aFetch.url) { return testin(aFetch.url) }
         }
 
-        error(`[followX]: Fallo el fetch || input: ${userX} | formated: ${chekUserX} `);
+        error(`[followX]: Fallo el fetch | input: ${userX} | formated: ${chekUserX} `);
         return undefined;
     } catch (e: any) {
         error(`[followX]: Network/Fetch error: ${e.message}`);

@@ -1,5 +1,5 @@
 // src/sys/core.ts
-import { Client, Events, GatewayIntentBits, Interaction } from "discord.js";
+import { Client, Events, GatewayIntentBits, Interaction, Partials } from "discord.js";
 import { sysUpRegister, sysUpCommands, sysUpAutoComplete, sysUpModals, sysUpButtons } from "../commands/upCommands";
 import { getEnvironmentMode } from "./environment";
 import { error, info, initLogger, loggerAvailable } from "./logging";
@@ -10,7 +10,7 @@ import { startUrlStatusManager, startListDomains } from "./embedding/domainCheck
 import { initI18n } from "./i18n";
 import { validateAllTranslations } from "./i18n/nsKeyCheck";
 import { startWelcomeEvents } from "../bgProcess/welcomeEvents";
-import { registerRolemojiEvents, preloadRolemojiMessages } from "../bgProcess/rolemojiEvents";
+import { registerRolemojiEvents } from "../bgProcess/rolemojiEvents";
 import { startVoiceChannelService } from "../bgProcess/voicEvent";
 import { startCronpost } from "../bgProcess/exeCron";
 import lavalinkManager, { loadNodes } from "../bgProcess/lavalinkConnect";
@@ -18,8 +18,7 @@ import registerIOevent from "./zGears/IO-Server";
 import { initNoEveryone } from "../bgProcess/noEvery";
 import { startServices } from "./zGears/_managerServices";
 import { initKC } from "../bgProcess/KanCron";
-import { startProxyChecker } from "./zGears/newAux";
-import { initPixivCheck } from "../bgProcess/pixivCheck";
+import { msgLogs } from "../bgProcess/logMsg";
 
 /*========= Inicializadores =========*/
 
@@ -36,25 +35,24 @@ async function main(): Promise<void> {
         await client.login(process.env.DISCORD_BOT_TOKEN); /* Algunos ocupan ir antes del login, como lavalink */
         sysUpRegister(client);
         await registerIOevent(client);
-        registerRolemojiEvents(client);
-        startProxyChecker()
         if (BDready) {
-            info("💽​ Base de datos lista, iniciando servicios...")
-            const sld = await startListDomains()
+            info("💽​ Base de datos lista, iniciando servicios...");
+            const sld = await startListDomains();
             if (sld) {
                 startUrlStatusManager();
+                await startServices(client);
                 startEmbedService(client);
-                info("Servicio de embed inicializado")
-            } else { error("❌ ERROR AL INICIAR EL SISTEMA DE EMBEDDING!!") }
-            await loadNodes()
+                info("Servicio de embed inicializado");
+            } else { error("❌ ERROR AL INICIAR EL SISTEMA DE EMBEDDING!!") };
+            await registerRolemojiEvents(client);
+            await loadNodes();
             startVoiceChannelService(client);
             await startWelcomeEvents(client);
             startCronpost(client);
             await startStatusRotation(client);
             await initNoEveryone();
-            initKC(client)
-            startServices(client)
-            initPixivCheck(client)
+            initKC(client);
+            msgLogs(client);
         } else {
             error("❌ La BD no arranco, bye bye~");
             process.exit(1);
@@ -76,15 +74,19 @@ function createClient(): Client {
             GatewayIntentBits.MessageContent,
             GatewayIntentBits.GuildMessageReactions,
             GatewayIntentBits.GuildMembers,
-            GatewayIntentBits.GuildVoiceStates,
+            GatewayIntentBits.GuildVoiceStates
         ],
+        partials: [
+            Partials.Message,
+            Partials.Reaction,
+            Partials.User
+        ]
     });
 
     client.once(Events.ClientReady, async (eventClient) => {
         info(`🔌 Conectada como: ${eventClient.user.tag}`, "Events.ClientReady");
         const guildCount = eventClient.guilds.cache.size;
         info(`Actualmente en ${guildCount} ${guildCount === 1 ? "server!" : "servidores!"}`, "Events.ClientReady");
-        preloadRolemojiMessages(client);
     });
 
     client.on(Events.InteractionCreate, async (interaction: Interaction) => {

@@ -3,7 +3,7 @@ import { MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, Contain
 import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import { error } from "../../logging";
 import emojis from '../../../../adds/otros/emojis.json'
-import { callExtractor } from "./_engineMeltApis";
+import { callExtractor } from "../../zGears/_engineMeltApis";
 import urlStatusManager from "../domainChecker";
 
 // ================================= APi: Pixiv Meltrys ================================= //
@@ -75,6 +75,7 @@ export class apiPixivCustom implements ApiHandler {
 
             const container = new ContainerBuilder();
             const parte = new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
+            if (pMsg.intCall) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ## Nuevo Post de @${pixivData.data.author}`)).addSeparatorComponents(parte);
             container.addTextDisplayComponents(new TextDisplayBuilder().setContent(desc)).setAccentColor(0x0096FA).setSpoiler(spoiler).addSeparatorComponents(parte);
 
             if (midleTxt) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(midleTxt));

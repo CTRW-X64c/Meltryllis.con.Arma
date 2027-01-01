@@ -1,7 +1,7 @@
 // src/bgProcess/KanCron.ts
 import { Client, EmbedBuilder, GuildTextBasedChannel, Role } from 'discord.js';
 import { debug, error, info } from '../sys/logging';
-import { startKC, dataKC, kcheMaint, kchTempMSg, loadKchMsg, delKchTemp, delKCBD } from '../sys/DB-Engine/links/KancolleBD';
+import { kcheMaint, kchTempMSg, loadKchMsg, delKchTemp, delKCBD, getKCConfig, preLoadKC, addBD, Kancolle } from '../sys/DB-Engine/links/KancolleBD';
 import { leftTimeConv, mantChk, rawPreset } from "../sys/zGears/kc_aux";
 import { stillOn } from '../sys/zGears/auxiliares';
 
@@ -15,33 +15,36 @@ export async function initKC(cli: Client) {
     CLIENTE = cli;
     if (!CLIENTE) { inf = "[Kancolle] FALLO EL INICIO DE LOS SERVICIOS DE KANCOLLE!! (No cliente!)"; return }
     else {
-        const z = await loadingKc(), x = await startKC(), y = await kcheMaint();
+        await preLoadKC(CLIENTE!.guilds.cache.map((g) => g.id))
+        const z = await loadingKc(), y = await kcheMaint();
         if (z) {
-            if (x) {
-                timmerAv()
-                setInterval(() => timmerAv(), 120 * minuts)
-                inf += " > Avisos < ";
-            }
-            if (y) {
-                mantChk()
-                setInterval(() => mantChk(), 10 * minuts)
-                inf += " > Mantenimientos < ";
-            }
-            setInterval(() => chkOldMsg().catch(() => null), 4 * hours)
+            timmerAv()
+            setInterval(() => timmerAv(), 120 * minuts)
+            inf += " > Avisos < ";
         }
+        if (y) {
+            mantChk()
+            setInterval(() => mantChk(), 10 * minuts)
+            inf += " > Mantenimientos < ";
+        }
+        setInterval(() => chkOldMsg().catch(() => null), 4 * hours)
     } info(inf)
 };
 
 // ========================================================= engineTimmers ========================================================= //
-export type notifyType = 'pvp' | 'quest' | 'quest24h' | 'oem' | 'oem24h' | 'mExp' | 'mExp24h' | 'rank' | 'verntf' | 'mntAviso' | 'mntStar' | 'mntStar24h' | 'mntEnd';
+export type notifyType = 'pvp' | 'quest' | 'quest24h' | 'oem' | 'oem24h' | 'mExp' | 'mExp24h' | 'rank' | 'verntf' | 'mntAviso' | 'mntStar' | 'mntStar24h' | 'mntEnd' | 'launched';
 const notifyTimers = new Map<notifyType, NodeJS.Timeout>();
 function timmerAv() {
-    const ntfList: notifyType[] = ['pvp', 'quest', 'quest24h', 'oem', 'oem24h', 'mExp', 'mExp24h', 'rank'];
+    const ntfList: notifyType[] = ['pvp', 'quest', 'quest24h', 'oem', 'oem24h', 'mExp', 'mExp24h'];
     for (const ntf of ntfList) { if (!notifyTimers.has(ntf)) { teki(ntf) }; }
+    // ========= Instantaneas ========= //
+    const intfList: notifyType[] = ['rank', 'launched'];
+    for (const intf of intfList) { if (!notifyTimers.has(intf)) { iTeki(intf) } }
 }
 
 // === setTimmers === //
-function teki(tpy: notifyType) {
+function teki(tpy: notifyType) { // Con aviso previo
+    if (notifyTimers.has(tpy)) return;
     let toChk: number;
     switch (tpy) {
         case 'pvp': { toChk = leftTimeConv({ type: 'daily', hours: [3, 15], minutes: 0 }); break };
@@ -49,9 +52,8 @@ function teki(tpy: notifyType) {
         case 'quest24h': { toChk = leftTimeConv({ type: 'monthly', targetDay: 1, hours: 5, minutes: 0 }); break };
         case 'oem': case 'oem24h': { toChk = leftTimeConv({ type: 'monthly', targetDay: 1, hours: 0, minutes: 0 }); break };
         case 'mExp': case 'mExp24h': { toChk = leftTimeConv({ type: 'monthly', targetDay: 15, hours: 12, minutes: 0 }); break };
-        case 'rank': { toChk = leftTimeConv({ type: 'daily', hours: [3, 15], minutes: 0 }); break }; //ajustado una hora, se avisa al momento
         default: { error(`[KanCron]: Tipo introducido sin parametro: ${tpy}`); return };
-    }
+    };
     if (toChk > 30 * hours) return;
     const is24h = tpy.endsWith("24h");
     toChk = is24h ? Math.max(0, toChk - (24 * hours)) : Math.max(0, toChk - hours);
@@ -61,42 +63,66 @@ function teki(tpy: notifyType) {
     debug(`[KanCron]: Establecido ${tpy} en ${Math.round(toChk / minuts)} min`);
 };
 
+function iTeki(tpy: notifyType) { // Aviso instantaneo
+    if (notifyTimers.has(tpy)) return;
+    let ntf: number;
+    switch (tpy) {
+        case 'rank': { ntf = leftTimeConv({ type: 'daily', hours: [2, 14], minutes: 0 }); break };
+        case 'launched': { ntf = leftTimeConv({ type: 'daily', hours: 3, minutes: 0 }); break };
+        default: { error(`[KanCron]: Tipo introducido sin parametro: ${tpy}`); return };
+    };
+    if (ntf > 6 * hours) return;
+    if (ntf <= 0 || ntf < 4) return;
+    const timer = setTimeout(() => { notifyTimers.delete(tpy); notifyKC(tpy).catch((e) => { error(`[KanCron]: Fallo insNtf: ${tpy} Err: ${e}`) }); }, ntf);
+    notifyTimers.set(tpy, timer);
+    debug(`[KanCron]: Establecido ${tpy} en ${Math.round(ntf / minuts)} min`);
+}
+
 // ========================================================= Main ========================================================= //
 const chkType = new Map<notifyType, (cfg: any) => boolean>([
     ['pvp', cfg => cfg.pvp.av], /*QUEST*/['quest', cfg => cfg.quest.av], /*RANK*/['rank', cfg => cfg.rank.av], /*ver*/['verntf', cfg => cfg.rank.av],
     /*OEM*/['oem', cfg => cfg.oem.av], /*EXP*/['mExp', cfg => cfg.mExp.av],
     /*Mante*/['mntAviso', cfg => cfg.mnt.av], ['mntStar', cfg => cfg.mnt.av], ['mntEnd', cfg => cfg.mnt.av],
-    /*pre24*/['oem24h', cfg => cfg.oem.av], ['mExp24h', cfg => cfg.mExp.av], ['quest24h', cfg => cfg.quest.av], ['mntStar24h', cfg => cfg.mnt.av]]);
+    /*pre24*/['oem24h', cfg => cfg.oem.av], ['mExp24h', cfg => cfg.mExp.av], ['quest24h', cfg => cfg.quest.av], ['mntStar24h', cfg => cfg.mnt.av],
+    /*launch*/['launched', cfg => cfg.launched.av]]);
 
 const chkRole = new Map<notifyType, (cfg: any) => boolean>([
     ['pvp', cfg => cfg.pvp.ntf], /*QUEST*/['quest', cfg => cfg.quest.ntf], /*RANK*/['rank', cfg => cfg.rank.ntf], /*ver*/['verntf', cfg => cfg.rank.ntf],
     /*OEM*/['oem', cfg => cfg.oem.ntf], /*EXP*/['mExp', cfg => cfg.mExp.ntf],
-    /*Mante*/['mntAviso', cfg => cfg.mnt.ntf], ['mntStar', cfg => cfg.mnt.ntf], ['mntStar24h', cfg => cfg.mnt.ntf], ['mntEnd', cfg => cfg.mnt.ntf]]);
+    /*Mante*/['mntAviso', cfg => cfg.mnt.ntf], ['mntStar', cfg => cfg.mnt.ntf], ['mntStar24h', cfg => cfg.mnt.ntf], ['mntEnd', cfg => cfg.mnt.ntf],
+    /*launch*/['launched', cfg => cfg.launched.ntf]]);
 
 /* === Core === */
 export async function notifyKC(type: notifyType) {
-    if (dataKC.size === 0) return;
-    for (const [guildId, configs] of dataKC.entries()) {
-        for (const cfg of configs) {
+    await Promise.all(
+        CLIENTE!.guilds.cache.map(async (guild) => {
+            const cfg = await getKCConfig(guild.id);
+            if (!cfg) return
+
             const check = chkType.get(type), checkRol = chkRole.get(type)
-            if (!check || !check(cfg)) continue;
+            if (!check || !check(cfg)) return;
+
             try {
                 let chkRol: Role | null = null, channel: GuildTextBasedChannel;
                 const chkSout = await stillOn({ cli: CLIENTE!, chkChID: cfg.channel, chkGuiId: cfg.guild, roley: cfg.role });
                 if (!chkSout.ok) {
                     if (chkSout.erase) { delKCBD(cfg.guild).catch((ex: any) => { debug(`Error al borrar el feed ${cfg.guild}: ${ex.message}`, "KanCron") }); }
                     debug(`${chkSout.msg}`, "KanCron");
-                    continue;
+                    return;
                 }
                 else {
                     channel = chkSout.canale as GuildTextBasedChannel;
-                    if (cfg.role && !chkSout.rolito) { cfg.role = null }
-                    else if (cfg.role && checkRol && checkRol(cfg)) chkRol = chkSout.rolito
+                    if (cfg.role && !chkSout.rolito) {
+                        const updRol: Kancolle = { ...cfg, role: null };
+                        addBD(cfg.guild, updRol);
+                    } else if (cfg.role && checkRol && checkRol(cfg)) {
+                        chkRol = chkSout.rolito;
+                    }
                 }
-                msgMgr({ ch: channel, rol: chkRol, type: type }).catch(err => error(`[${type}] ${guildId}: ${err}`, "KanCron"));
-            } catch (err) { error(`Error al notificar: ${guildId} ${err}`); }
-        }
-    }
+                msgMgr({ ch: channel, rol: chkRol, type: type }).catch(err => error(`[${type}] ${guild.id}: ${err}`, "KanCron"));
+            } catch (err) { error(`Error al notificar: ${guild.id} ${err}`); }
+        })
+    );
 }
 
 // ========================================================= OutNotify ========================================================= //
@@ -110,6 +136,7 @@ interface msgSend {
     url: string | undefined,
     delAft: number,
     key: string,
+    fote: string | undefined
 }
 /* === kchs === */
 interface cachedMsg { msgId: string, chId: string }
@@ -172,14 +199,14 @@ async function msgMgr(dat: msgBuild) {
     const fisRol = dat.rol ? `AVISO: ${dat.rol}!` : undefined;
     const msgVal = msgParam(dat.type, !!dat.rol);
     /* Now */
-    await msgSnd({ title: prst.title.A, fields: prst.field.A, desc: prst.desc.ini, pic: prst.urlPic.A, rolOn: fisRol, url: prst.url, delAft: msgVal.aTimm, key }, dat);
+    await msgSnd({ title: prst.title.A, fields: prst.field.A, desc: prst.desc.ini, pic: prst.urlPic.A, rolOn: fisRol, url: prst.url, delAft: msgVal.aTimm, fote: prst.foot, key }, dat);
     /* 30 min */
     if (prst.ntfy.ntf_30 && prst.mTimmer > (30 * minuts)) {
         setTimeout(async () => {
             if (isStale()) return;
             const p = await rawPreset(dat.type).catch(() => null);
             if (!p) return;
-            await msgSnd({ title: p.title.A, fields: p.field.B ?? p.field.A, desc: p.desc.l30, pic: p.urlPic.A, rolOn: undefined, url: p.url, delAft: msgVal.bTimm, key }, dat);
+            await msgSnd({ title: p.title.A, fields: p.field.B ?? p.field.A, desc: p.desc.l30, pic: p.urlPic.A, rolOn: undefined, url: p.url, delAft: msgVal.bTimm, fote: prst.foot, key }, dat);
         }, prst.mTimmer - (30 * minuts));
     }
     /* 15 min */
@@ -188,7 +215,7 @@ async function msgMgr(dat: msgBuild) {
             if (isStale()) return;
             const p = await rawPreset(dat.type).catch(() => null);
             if (!p) return;
-            await msgSnd({ title: p.title.A, fields: p.field.B ?? p.field.A, desc: p.desc.l15, pic: p.urlPic.A, rolOn: undefined, url: p.url, delAft: msgVal.bTimm, key }, dat);
+            await msgSnd({ title: p.title.A, fields: p.field.B ?? p.field.A, desc: p.desc.l15, pic: p.urlPic.A, rolOn: undefined, url: p.url, delAft: msgVal.bTimm, fote: prst.foot, key }, dat);
         }, prst.mTimmer - (15 * minuts));
     }
     /* Fin */
@@ -197,7 +224,7 @@ async function msgMgr(dat: msgBuild) {
             if (isStale()) return;
             const p = await rawPreset(dat.type).catch(() => null);
             if (!p) return;
-            await msgSnd({ title: p.title.B, fields: p.field.B ?? p.field.A, desc: p.desc.fn, pic: p.urlPic.B, rolOn: undefined, url: p.url, delAft: hours, key }, dat);
+            await msgSnd({ title: p.title.B, fields: p.field.B ?? p.field.A, desc: p.desc.fn, pic: p.urlPic.B, rolOn: undefined, url: p.url, delAft: hours, fote: prst.foot, key }, dat);
         }, prst.mTimmer);
     }
 }
@@ -231,8 +258,9 @@ async function msgSnd(dta: msgSend, dat: msgBuild) {
         if (dta.pic) emb.setImage(dta.pic);
         if (dta.url) emb.setURL(dta.url);
         if (dta.fields.length > 0) emb.addFields(dta.fields);
-        emb.setFooter({ text: "Kantai Collection", iconURL: "https://upload.wikimedia.org/wikipedia/ru/0/02/Kantai_Collection_logo.png" }).setTimestamp();
-
+        const foote = dta.fote ? dta.fote : "Kantai Collection"
+        emb.setFooter({ text: foote, iconURL: "https://upload.wikimedia.org/wikipedia/ru/0/02/Kantai_Collection_logo.png" });
+        if (!dta.fote) emb.setTimestamp();
         /* Buscar mensaje */
         const hasOldMsg = msgkch.get(dta.key);
         if (hasOldMsg) {
@@ -247,7 +275,7 @@ async function msgSnd(dta: msgSend, dat: msgBuild) {
         const fire = dta.delAft > 10_000 ? dta.delAft : (hours);
         const timeToErase = Date.now() + fire;
 
-        const noDel = dat.type === "mntAviso";
+        const noDel = ["mntAviso", "launched"].includes(dat.type);
         const outMsg = await dat.ch.send({ content: dta.rolOn, embeds: [emb] }).catch(() => null);
 
         if (!noDel && outMsg) {

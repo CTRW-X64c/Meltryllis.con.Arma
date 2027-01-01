@@ -12,13 +12,10 @@ let commandChoices: { name: string, value: string }[] = [];
 
 export async function permisosAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
     const permlist = interaction.options.getFocused().toLowerCase();
-    const filtered = commandChoices.filter(choice =>
-        choice.name.toLowerCase().includes(permlist)
-    );
-    await interaction.respond(
-        filtered.slice(0, 25)
-    );
-}
+    const filtered = commandChoices.filter(choice => choice.name.toLowerCase().includes(permlist));
+
+    await interaction.respond(filtered.slice(0, 25));
+};
 
 export async function registerPermissionsCommand(commandsList: { name: string, description: string }[] = []) {
     configurableCommands = commandsList.filter(cmd => cmd.name !== 'hola' && cmd.name !== 'owner' && cmd.name !== 'permisos' && cmd.name !== 'play' && cmd.name !== 'skip' && cmd.name !== 'stop' && cmd.name !== 'queue');
@@ -27,7 +24,8 @@ export async function registerPermissionsCommand(commandsList: { name: string, d
             name: `/${cmd.name} - ${cmd.description}`,
             value: cmd.name
         })),
-        { name: "Musica - /play /skip /stop /queue", value: "play /stop /skip /queue" }
+        { name: "Musica - /play /skip /stop /queue", value: "play /stop /skip /queue" },
+        { name: "Todos los permisos", value: "AllPermissions" }
     ];
 
     const permissions = new SlashCommandBuilder()
@@ -51,7 +49,7 @@ export async function registerPermissionsCommand(commandsList: { name: string, d
         );
 
     return [permissions] as SlashCommandBuilder[];
-}
+};
 
 const isRunning = new Map<string, boolean>()
 export async function handlePermissionsCommand(interaction: ChatInputCommandInteraction) {
@@ -70,20 +68,20 @@ export async function handlePermissionsCommand(interaction: ChatInputCommandInte
         const subcommand = interaction.options.getSubcommand();
         switch (subcommand) {
             case "añadir":
-                await addPerm(interaction, guild.id);
+                await addPerm(interaction, guild.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /permissions añadir: ${e}`) });
                 break;
             case "remover":
-                await removePerm(interaction, guild.id);
+                await removePerm(interaction, guild.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /permissions remover: ${e}`) });
                 break;
             case "lista":
-                await listPerm(interaction, guild.id);
+                await listPerm(interaction, guild.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /permissions lista: ${e}`) });
                 break;
             case "limpiar":
-                await clearPerms(interaction, guild.id);
+                await clearPerms(interaction, guild.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /permissions limpiar: ${e}`) });
                 break;
         }
-    } catch (err) {
-        error(`Error ejecutando comando Permisos: ${err}`);
+    } catch (e: any) {
+        error(`Error ejecutando comando Permisos: ${e}`);
         if (interaction.replied || interaction.deferred) { await interaction.editReply(i18next.t("common:Errores.switch_catch_err", { a1: interaction.commandName })); }
         else { await interaction.reply({ content: i18next.t("common:Errores.switch_catch_err", { a1: interaction.commandName }), flags: MessageFlags.Ephemeral }); }
     } finally { isRunning.delete(guild.id) }
@@ -185,12 +183,11 @@ async function listPerm(interaction: ChatInputCommandInteraction, guildId: strin
         if (commandFilter) {
             const commandPermissions = permissions.filter(p => p.command_name === commandFilter);
             const commandInfo = configurableCommands.find(cmd => cmd.name === commandFilter);
+            const outName = commandFilter === "AllPermissions" ? `> **PUEDE EJECUTAR TODOS LOS COMANDOS!! (exepto este):**` : `> **/${commandFilter}:**`;
 
-            embed.setTitle(i18next.t("commands:permisos.interacciones.list_by_command_emb", { a1: commandFilter }));
+            embed.setTitle(i18next.t("commands:permisos.interacciones.list_by_command_emb", { a1: outName }));
 
-            if (commandInfo) {
-                embed.setDescription(`**${commandInfo.description}**`);
-            }
+            if (commandInfo) { embed.setDescription(`**${commandInfo.description}**`); }
 
             const roles = commandPermissions.filter(p => p.target_type === 'ROLE');
             const users = commandPermissions.filter(p => p.target_type === 'USER');
@@ -252,12 +249,9 @@ async function listPerm(interaction: ChatInputCommandInteraction, guildId: strin
 
             for (const commandName of sortedCommandNames) {
                 const commandPerms = groupedByCommand[commandName];
-                const commandInfo = configurableCommands.find(cmd => cmd.name === commandName);
                 const roles = commandPerms.filter(p => p.target_type === 'ROLE');
                 const users = commandPerms.filter(p => p.target_type === 'USER');
-                const commandDisplay = commandInfo
-                    ? `**/${commandInfo.name}** - ${commandInfo.description}`
-                    : `**/${commandName}**`;
+                const commandDisplay = commandName === "AllPermissions" ? `> **PUEDE EJECUTAR TODOS LOS COMANDOS!! (exepto este):**` : `> **/${commandName}:**`;
 
                 description += `${commandDisplay}\n`;
 

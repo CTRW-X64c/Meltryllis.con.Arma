@@ -3,7 +3,7 @@ import { AttachmentBuilder, GuildTextBasedChannel, MediaGalleryBuilder, MediaGal
 import { ApiHandler, inParam, outResult } from "../embedingSwitch"
 import { error } from "../../logging";
 import emojis from '../../../../adds/otros/emojis.json'
-import { callExtractor } from "./_engineMeltApis";
+import { callExtractor } from "../../zGears/_engineMeltApis";
 import urlStatusManager from "../domainChecker";
 
 // ================================= APi: xTwitter Meltrys ================================= //
@@ -39,14 +39,22 @@ export class xTwitterCustom implements ApiHandler {
         const xData = await callExtractor<twitter>("twitter", { id: xId, mosaic: mosaic, tlLang: iLang });
         if (!xData || !xData.data) return { ok: false };
         if (!xData.data.hasMedias && !xData.data.tweetDesc) return { ok: false };
-        try {
+        try { // stats gen
+            const stat = (dta: inStats) => {
+                const outStats: string[] = [];
+                if (dta.likes) outStats.push(`${emojis.int.like}: ${dta.likes}`);
+                if (dta.mark) outStats.push(`${emojis.int.bookmarks}: ${dta.mark}`);
+                if (dta.rTwets) outStats.push(`${emojis.int.rtweet}: ${dta.rTwets}`);
+                if (dta.resp) outStats.push(`${emojis.int.comento}: ${dta.resp}`);
+                if (dta.views) outStats.push(`${emojis.int.see}: ${dta.views}`);
+                return outStats.length > 0 ? outStats.join(` ${emojis.pipe} `) : "";
+            };
+            // buildResponse
             const files: AttachmentBuilder[] = [], components: ContainerBuilder[] = [];
             // Formato plano
-            const pip = emojis.pipe
-            const statStrin = `${emojis.int.like}: ${xData.data.stats.likes} ${pip} ${emojis.int.bookmarks}: ${xData.data.stats.mark} ${pip} ${emojis.int.rtweet}: ${xData.data.stats.rTwets} ${pip} ${emojis.int.comento}: ${xData.data.stats.resp} ${pip} ${emojis.int.see}: ${xData.data.stats.views}`
-            const TopTxt = `### ${emojis.int.user} ${xData.data.userName.length > 20 ? xData.data.userName.slice(0, 20) + `...` : xData.data.userName} \n[@${xData.data.showName}](https://x.com/${xData.data.showName}) ${xData.data.datePost ? ` **|** ${xData.data.datePost}` : ""} \n${statStrin}`
+            const TopTxt = `### ${emojis.int.user} ${xData.data.userName.length > 20 ? xData.data.userName.slice(0, 20) + `...` : xData.data.userName} \n[@${xData.data.showName}](https://x.com/${xData.data.showName}) ${xData.data.datePost ? ` **|** ${xData.data.datePost}` : ""} \n${stat(xData.data.stats)}`
             const BottomTxt = `${emojis.logos.twitter} ***X|Twitter • by Meltryllis Api *** `;
-            // originalMedia
+            // === MainMedia == //
             const gallegry = new MediaGalleryBuilder(), gallegryExt = new MediaGalleryBuilder();
             const GalBuildMas = xData.data.kchMedia.dtaMedia;
             if (GalBuildMas.length > 0) {
@@ -106,19 +114,16 @@ export class xTwitterCustom implements ApiHandler {
             // txtQue
             const quoteDta = xData.data.tQuote
             if (wQuote && quoteDta) {
-                let outTxtQuote: string | undefined = undefined;
-                const qDate = quoteDta.datePost ? ` **|** ${quoteDta.datePost}` : "";
-                if (quoteDta.author || quoteDta.url || quoteDta.txt) {
-                    const quoUser = quoteDta.name ? (quoteDta.name.length > 28 ? quoteDta.name.slice(0, 25) + `...` : quoteDta.name) : "Usuario desconocido!!";
-                    const quoUrl = ((quoteDta.url && quoteDta.author) ? `\n[@${quoteDta.author}](https://x.com/${quoteDta.author})` : `\nURL no encontrada!`) + qDate
-                    const citTxt = xData.data.tQuote?.txt ?? "";
-                    const staQuo = `${emojis.int.like}: ${quoteDta.stats.likes} ${pip} ${emojis.int.bookmarks}: ${quoteDta.stats.mark} ${pip} ${emojis.int.rtweet}: ${quoteDta.stats.rTwets} ${pip} ${emojis.int.comento}: ${quoteDta.stats.resp} ${pip} ${emojis.int.see}: ${quoteDta.stats.views}`
-                    outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} \n${staQuo}`} \n\n${citTxt}`;
-                }
-                if (outTxtQuote) {
-                    const quoTop = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: quoteDta.avtrPic } })).addTextDisplayComponents(new TextDisplayBuilder().setContent(outTxtQuote));
-                    container.addSeparatorComponents(parte).addSectionComponents(quoTop);
-                }
+                let outTxtQuote: string | undefined = undefined;  // topText
+                const quoUser = quoteDta.name.length > 28 ? quoteDta.name.slice(0, 25) + `...` : quoteDta.name;
+                const quoUrl = `\n[@${quoteDta.author}](https://x.com/${quoteDta.author})`;
+                const dateQuo = quoteDta.datePost ? ` **|** ${quoteDta.datePost}` : ""
+                outTxtQuote = `${`### Citado: ${emojis.int.user} ${quoUser} ${quoUrl} ${dateQuo} \n${stat(quoteDta.stats)}`} `;
+                if (quoteDta.txt) outTxtQuote += `\n\n${quoteDta.txt}`
+                // add topTxt
+                const quoTop = new SectionBuilder().setThumbnailAccessory(new ThumbnailBuilder({ media: { url: quoteDta.avtrPic } })).addTextDisplayComponents(new TextDisplayBuilder().setContent(outTxtQuote));
+                container.addSeparatorComponents(parte).addSectionComponents(quoTop);
+                // add Pics
                 if (gallegryQuo.items.length > 0) { container.addMediaGalleryComponents(gallegryQuo); }
                 if (gallegryQuoExt.items.length > 0) { container.addMediaGalleryComponents(gallegryQuoExt); }
             };
@@ -140,21 +145,22 @@ export class xTwitterCustom implements ApiHandler {
 
 // ================================= xTwitter Process ================================= //
 interface mediosDta { dtaMedia: { url: string; file?: AttachmentBuilder }[], overFile: boolean };
+interface inStats { likes?: string, rTwets?: string, resp?: string, views?: string, mark?: string }
 interface twitter {
     platform: "twitter";
     urlPost: string;
     showName: string;
     userName: string;
-    stats: { likes: string, rTwets: string, resp: string, views: string, mark: string };
+    stats: inStats;
     tweetDesc?: string;
     avatarPic: string;
     hasMedias: boolean;
     datePost: string;
     kchMedia: mediosDta;
     tQuote?: {
-        txt?: string, author?: string, url?: string, name?: string, avtrPic: string,
+        txt?: string, author: string, url: string, name: string, avtrPic: string,
         kchMedia: mediosDta,
-        stats: { likes: string, rTwets: string, resp: string, views: string, mark: string },
+        stats: inStats,
         datePost: string | undefined
-    } | undefined;
+    };
 }

@@ -1,14 +1,32 @@
 // src/Events-Commands/commands/youtube.ts
-import { ChatInputCommandInteraction, Guild, GuildBasedChannel, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, } from "discord.js";
-import { addYouTubeFeed, getYouTubeFeeds, removeYouTubeFeed, YouTubeFeed } from "../../sys/DB-Engine/links/Youtube";
-import { extractVideoId } from "../../bgProcess/youtubeCheck";
+import { AutocompleteInteraction, ChatInputCommandInteraction, Guild, GuildTextBasedChannel, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, } from "discord.js";
+import { addYouTubeFeed, getYouTubeFeeds, removeYouTubeFeed, YouTubeFeed } from "../../sys/DB-Engine/follows/Youtube";
+import { YT4API } from "../../bgProcess/follows/youtubeCheck";
 import { error, debug } from "../../sys/logging";
 import { hasPermission } from "../../sys/zGears/mPermission";
 import i18next from "i18next"
-import Parser from "rss-parser";
 import { masterPerm } from "../../sys/zGears/auxiliares";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 import { countItems } from "../../sys/DB-Engine/database";
+import { callPost } from "../../sys/zGears/_engineMeltApis";
+
+export async function youtubeList(auto: AutocompleteInteraction) {
+  const guild = auto.guildId;
+  if (!guild) { return auto.respond([]).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube Autocompletado: ${e.message}`); }); }
+
+  const focusedValue = auto.options.getFocused().toLowerCase().trim();
+  const getList = (await getYouTubeFeeds(guild)) ?? [];
+  const out = getList
+    .filter((x) => {
+      if (!focusedValue) return true;
+      return (x.youtube_channel_name.toLowerCase().includes(focusedValue) || String(x.id).includes(focusedValue));
+    })
+    .slice(0, 25)
+    .map((x) => ({ name: `ID: ${x.id} | @${x.youtube_channel_name}`.slice(0, 75), value: String(x.id), }));
+
+  await auto.respond(out).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube Autocompletado: ${e.message}`); });
+};
+
 
 export async function registerYouTubeCommand() {
   const youtube = new SlashCommandBuilder()
@@ -16,20 +34,15 @@ export async function registerYouTubeCommand() {
     .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
     .setDescription(i18next.t("commands:youtube.slashBuilder.youtube"))
     .addSubcommand(s => s.setName("seguir").setDescription(i18next.t("commands:youtube.slashBuilder.descripcion"))
-      .addStringOption(o => o.setName("rss_url").setDescription(i18next.t("commands:youtube.slashBuilder.seguir")).setRequired(true)
-      )
-      .addChannelOption(o => o.setName("canal").addChannelTypes(0, 5, 10, 11, 12).setDescription(i18next.t("commands:youtube.slashBuilder.canal")).setRequired(true)
-      )
+      .addStringOption(o => o.setName("rss_url").setDescription(i18next.t("commands:youtube.slashBuilder.seguir")).setRequired(true))
+      .addChannelOption(o => o.setName("canal").addChannelTypes(0, 5, 10, 11, 12).setDescription(i18next.t("commands:youtube.slashBuilder.canal")).setRequired(true))
     )
-    .addSubcommand(s => s.setName("lista").setDescription(i18next.t("commands:youtube.slashBuilder.lista"))
-    )
+    .addSubcommand(s => s.setName("lista").setDescription(i18next.t("commands:youtube.slashBuilder.lista")))
     .addSubcommand(s => s.setName("dejar").setDescription(i18next.t("commands:youtube.slashBuilder.dejar"))
-      .addStringOption(o => o.setName("id_canal").setDescription(i18next.t("commands:youtube.slashBuilder.id_canal")).setRequired(true)
-      )
+      .addStringOption(o => o.setName("lista").setDescription("Listado de canales").setAutocomplete(true).setRequired(true))
     )
     .addSubcommand(s => s.setName("test").setDescription(i18next.t("commands:youtube.slashBuilder.test"))
-      .addStringOption(o => o.setName("id_canal").setDescription(i18next.t("commands:youtube.slashBuilder.id_canal")).setRequired(true)
-      )
+      .addStringOption(o => o.setName("id_canal").setDescription("Lista de canales siguiendo!").setAutocomplete(true).setRequired(true))
     );
   return [youtube] as SlashCommandBuilder[];
 }
@@ -51,16 +64,16 @@ export async function handleYouTubeCommand(interaction: ChatInputCommandInteract
     const subcommand = interaction.options.getSubcommand();
     switch (subcommand) {
       case "seguir":
-        await seguirCanal(interaction, guild);
+        await seguirCanal(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube seguir: ${e}`) });
         break;
       case "lista":
-        await listaCanales(interaction, guild);
+        await listaCanales(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube lista: ${e}`) });
         break;
       case "dejar":
-        await dejarCanal(interaction, guild);
+        await dejarCanal(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube dejar: ${e}`) });
         break;
       case "test":
-        await testCanal(interaction, guild);
+        await testCanal(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /youtube test: ${e}`) });
         break;
     }
   } catch (err) {
@@ -73,15 +86,15 @@ export async function handleYouTubeCommand(interaction: ChatInputCommandInteract
 // =============== SubSeguir =============== //
 async function seguirCanal(interaction: ChatInputCommandInteraction, guild: Guild) {
   const rssUrl = interaction.options.getString("rss_url", true);
-  const discordChannelInput = interaction.options.getChannel("canal", true);
-  const discordChannel = interaction.guild!.channels.cache.get(discordChannelInput.id);
+  const chIn = interaction.options.getChannel("canal", true);
+  const chVrf = guild.channels.cache.get(chIn.id) ?? await guild.channels.fetch(chIn.id).catch(() => null);
 
-  if (!discordChannel || !discordChannel.isTextBased()) {
+  const ch: GuildTextBasedChannel | null = (chVrf && chVrf.isSendable() && !chVrf.isDMBased()) ? chVrf : null;
+  if (!ch) {
     await interaction.editReply({ content: i18next.t("common:Errores.noChannel") });
     return;
   }
 
-  const ch = discordChannel as GuildBasedChannel;
   const conty = await countItems(guild.id, "youtube_feeds");
   const limit = await getGuildLimits(guild.id);
   if ((conty >= limit.dexMax)) {
@@ -90,7 +103,7 @@ async function seguirCanal(interaction: ChatInputCommandInteraction, guild: Guil
   }
 
   const testPerm = masterPerm(ch, "viewCh|sendMsg|addlink")
-  if (!testPerm.ok) { await interaction.editReply({ content: i18next.t("common:Errores.missing_permissions", { a1: `<#${discordChannel.id}>`, a2: testPerm.msg.join('\n') }) }); return; }
+  if (!testPerm.ok) { await interaction.editReply({ content: i18next.t("common:Errores.missing_permissions", { a1: `<#${ch.id}>`, a2: testPerm.msg.join('\n') }) }); return; }
 
   if (!rssUrl.includes("youtube.com/feeds/videos.xml") || !rssUrl.includes("channel_id=")) {
     await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.rss_error") });
@@ -103,31 +116,29 @@ async function seguirCanal(interaction: ChatInputCommandInteraction, guild: Guil
       return match ? match[1] : null;
     }
 
-    const channelId = extractRRS(rssUrl);
-    if (!channelId) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.rssID_error") }); return; }
+    const youtubeID = extractRRS(rssUrl);
+    if (!youtubeID) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.rssID_error") }); return; }
 
-    const existingFeeds = await getYouTubeFeeds(guild.id);
-    const alreadyFollowing = existingFeeds.find(feed => feed.youtube_channel_id === channelId);
+    const follows = await getYouTubeFeeds(guild.id);
+    const alreadyFollowing = follows?.find(feed => feed.youtube_channel_id === youtubeID);
     if (alreadyFollowing) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.ya_sigueindo", { a1: alreadyFollowing.youtube_channel_name }) }); return; }
 
     await interaction.editReply({ content: "🔍 **Verificando el canal de YouTube...**", });
 
-    const verification = await verifyYouTubeRss(rssUrl);
-    if (!verification.isValid) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.erro_verificar_canal", { a1: verification.error }), }); return; }
-
-    const vChName = verification.channelName;
+    const rssFeed = await callPost<YT4API>({ set: { link: rssUrl }, terminal: "youtube" }).catch(() => null)
+    if (!rssFeed) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.canal_test_novideos") }); return; }
 
     await addYouTubeFeed({
       guild_id: guild.id,
       channel_id: ch.id,
-      youtube_channel_id: channelId,
-      youtube_channel_name: vChName,
+      youtube_channel_id: youtubeID,
+      youtube_channel_name: rssFeed.nameChannel,
       rss_url: rssUrl,
       last_video_id: null
     });
 
-    await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.seguir_success", { a1: vChName, a2: discordChannel.toString() }), });
-    debug(`Nuevo canal de YouTube seguido: ${vChName} (${channelId}) en servidor ${guild.id}`, "YouTubeCommand");
+    await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.seguir_success", { a1: rssFeed.nameChannel, a2: ch.toString() }), });
+    debug(`Nuevo canal de YouTube seguido: ${rssFeed.nameChannel} (${youtubeID}) en servidor ${guild.id}`, "YouTubeCommand");
 
   } catch (err) {
     error(`Error siguiendo canal: ${err}`, "YouTubeCommand");
@@ -138,7 +149,7 @@ async function seguirCanal(interaction: ChatInputCommandInteraction, guild: Guil
 // =============== SubLista =============== //
 async function listaCanales(interaction: ChatInputCommandInteraction, guild: Guild) {
   const feeds = await getYouTubeFeeds(guild.id);
-  if (feeds.length === 0) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.lista_vacia") }); return; }
+  if (!feeds || feeds.length === 0) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.lista_vacia") }); return; }
 
   const feedsPorCanal = new Map<string, { canal: any, feeds: YouTubeFeed[] }>();
 
@@ -180,22 +191,20 @@ async function listaCanales(interaction: ChatInputCommandInteraction, guild: Gui
 }
 
 // =============== SubDejar =============== //
-async function dejarCanal(interaction: ChatInputCommandInteraction, guild: Guild) {
-  const youtubeChannelId = interaction.options.getString("id_canal", true);
+async function dejarCanal(i: ChatInputCommandInteraction, guild: Guild) {
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  const id = i.options.getString("lista", true)
+  const numID = Number(id);
 
-  try {
-    const removed = await removeYouTubeFeed(guild.id, youtubeChannelId);
-    if (removed) {
-      await interaction.editReply({ content: "✅ Canal eliminado correctamente. Ya no recibirás notificaciones de este canal." });
-      debug(`Canal de YouTube eliminado: ${youtubeChannelId} del servidor ${guild.id}`, "YouTubeCommand");
-    } else {
-      await interaction.editReply({ content: "❌ No se encontró el canal especificado. Usa `/youtube lista` para ver los canales que estás siguiendo." });
-    }
-  } catch (err) {
-    error(`Error eliminando canal: ${err}`, "YouTubeCommand");
-    await interaction.editReply({ content: "❌ Error al eliminar el canal." });
+  if (!Number.isInteger(numID) || numID <= 0) {
+    await i.editReply({ content: "Parece que el usuario no existe o fue eliminado durante la generación de la lista.", }).catch(() => null);
+    return;
   }
-}
+
+  const okErase = await removeYouTubeFeed({ guild: guild.id, id: numID });
+  if (okErase) { await i.editReply({ content: "Follow eliminado exitosamente!" }); }
+  else { await i.editReply({ content: "Ocurrio un error al eliminar el Follow!" }); }
+};
 
 // =============== SubTest =============== //
 async function testCanal(interaction: ChatInputCommandInteraction, guild: Guild) {
@@ -203,25 +212,18 @@ async function testCanal(interaction: ChatInputCommandInteraction, guild: Guild)
 
   try {
     const feeds = await getYouTubeFeeds(guild.id);
-    const feed = feeds.find(f => f.channel_id === youtubeChannelId);
+    const feed = feeds?.find(f => f.channel_id === youtubeChannelId);
     if (!feed) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.canal_test_error") }); return; }
 
     await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.canal_test_buscando") });
 
-    const Parser = (await import("rss-parser")).default;
-    const parser = new Parser();
+    const rssFeed = await callPost<YT4API>({ set: { link: feed.rss_url, last: feed.last_video_id }, terminal: "youtube" }).catch(() => null)
+    if (!rssFeed) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.canal_test_novideos") }); return; }
 
-    const rssFeed = await parser.parseURL(feed.rss_url);
-    if (!rssFeed.items || rssFeed.items.length === 0) { await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.canal_test_novideos") }); return; }
-
-    const latestVideo = rssFeed.items[0];
-    const videoId = extractVideoId(latestVideo);
-    const videoUrl = latestVideo.link || `https://www.youtube.com/watch?v=${videoId}`;
     const channel = guild.channels.cache.get(feed.channel_id);
-
     if (!channel || !channel.isTextBased()) { await interaction.editReply({ content: i18next.t("common:Errores.noChannel") }); return; }
 
-    await channel.send({ content: i18next.t("commands:youtube.interacciones.canal_pruebaUltimoVideo", { a1: feed.youtube_channel_name, a2: latestVideo.title, a3: videoUrl }), });
+    await channel.send({ content: i18next.t("commands:youtube.interacciones.canal_pruebaUltimoVideo", { a1: feed.youtube_channel_name, a2: rssFeed.videosList[0].titulo, a3: rssFeed.videosList[0].isURL }), });
 
     const canalClickeable = `<#${feed.channel_id}>`;
     await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.canal_test_pass", { a1: feed.youtube_channel_name, a2: canalClickeable }), });
@@ -232,53 +234,3 @@ async function testCanal(interaction: ChatInputCommandInteraction, guild: Guild)
     await interaction.editReply({ content: i18next.t("commands:youtube.interacciones.error") });
   }
 }
-
-// =============== Helper =============== //
-
-async function verifyYouTubeRss(rssUrl: string): Promise<{ isValid: boolean; channelName: string; error?: string }> {
-  const parser = new Parser({
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36',
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-      'Accept-Language': 'en-US,en;q=0.5',
-    }
-  });
-
-  try {
-    const feed = await parser.parseURL(rssUrl);
-    if (!feed.title) {
-      return {
-        isValid: false,
-        channelName: "Canal de YouTube",
-        error: "El feed RSS no contiene un título de canal."
-      };
-    }
-
-    return {
-      isValid: true,
-      channelName: feed.title
-    };
-
-  } catch (error) {
-    let rawErrorMessage = error instanceof Error ? error.message : String(error);
-    const lowerCaseMessage = rawErrorMessage.toLowerCase();
-    let specificError: string;
-
-    if (lowerCaseMessage.includes('404') || lowerCaseMessage.includes('not found')) {
-      specificError = "error_404";
-    } else if (lowerCaseMessage.includes('403') || lowerCaseMessage.includes('forbidden')) {
-      specificError = "error_403";
-    } else if (lowerCaseMessage.includes('timeout') || lowerCaseMessage.includes('timed out')) {
-      specificError = "error_timeout";
-    } else {
-      specificError = `Error desconocido: ${rawErrorMessage}`; // Fallback por si es otro error
-    }
-
-    return {
-      isValid: false,
-      channelName: "Canal de YouTube",
-      error: specificError
-    };
-  }
-}
-

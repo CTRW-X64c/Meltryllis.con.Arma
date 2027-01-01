@@ -34,7 +34,6 @@ export async function helpAutocomplete(interaction: AutocompleteInteraction) {
     { name: "/welcome", value: "11" },
     { name: "/work", value: "12" },
     { name: "/youtube", value: "13" },
-
   ];
 
   const focusedValue = interaction.options.getFocused();
@@ -138,11 +137,11 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
   const guild = interaction.guild;
   if (!guild) { await interaction.reply({ content: i18next.t("common:Errores.noGuild"), flags: MessageFlags.Ephemeral }); return }
 
-  try {
-    if (isRunning.get(guild.id)) { await interaction.editReply({ content: i18next.t("common:Errores.isRunning", { a1: interaction.commandName }) }); return; };
-    isRunning.set(guild.id, true)
+  if (isRunning.get(guild.id)) { await interaction.editReply({ content: i18next.t("common:Errores.isRunning", { a1: interaction.commandName }) }); return; };
+  isRunning.set(guild.id, true)
 
-    const opHelp = interaction.options.getString("command") || "00";
+  const opHelp = interaction.options.getString("command") || "00";
+  try {
     switch (opHelp) {
       case "0X": await Report(interaction); break;
       /* ======================== info ======================== */
@@ -157,8 +156,6 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
         ],
         imageUrl: "https://raw.githubusercontent.com/CTRW-X64c/Meltryllis.con.Arma/refs/heads/RemodelCommands/Pict/embedd.gif",
         footer: i18next.t("help:info.footer_text"),
-        srvPerm: "todos",
-        roles: { data: i18next.t("help:info.roles") },
         URLs: {
           data0: { link: "https://discord.com/oauth2/authorize?client_id=847989699083632671&permissions=1512150789200&scope=bot", text: i18next.t("help:info.field_invite_name") },
           data1: { link: "https://github.com/CTRW-X64c/Meltryllis.con.Arma/blob/main/Terminos%20de%20servicio%20de%20Meltryllis%20con%20Arma!.md", text: i18next.t("help:info.field_terms_name") },
@@ -407,7 +404,6 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
           }
         }
       }); break;
-
       /* ======================== followx ======================== */
       case "20": await embedMaker(interaction, {
         command: "followx",
@@ -424,11 +420,11 @@ export async function handleHelpCommand(interaction: ChatInputCommandInteraction
       }); break;
       /* ======================== default ======================== */
       default:
-        await interaction.reply({ content: i18next.t("help:comBuild.default_switch_error") });
+        await interaction.reply({ content: i18next.t("help:comBuild.default_switch_error") }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /help switch: ${e}`) });
         break;
     }
-  } catch (e) {
-    error(`Error al ejecutar comando /help "switch": ${e}`);
+  } catch (e: any) {
+    error(`Error al ejecutar comando /help: ${opHelp} | ERROR: ${e.message}`);
     if (interaction.replied || interaction.deferred) { await interaction.editReply(i18next.t("common:Errores.switch_catch_err", { a1: interaction.commandName })); }
     else { await interaction.reply({ content: i18next.t("common:Errores.switch_catch_err", { a1: interaction.commandName }), flags: MessageFlags.Ephemeral }); }
   } finally { isRunning.delete(guild.id) }

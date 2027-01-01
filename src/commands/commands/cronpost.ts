@@ -75,13 +75,17 @@ export async function handleCronPost(interaction: ChatInputCommandInteraction) {
         const subcomando = interaction.options.getSubcommand();
         switch (subcomando) {
             case "crear":
-                await cronPost(interaction, guild); break;
+                await cronPost(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /cronpost crear: ${e}`) });
+                break;
             case "lista":
-                await lista(interaction, guild); break;
+                await lista(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /cronpost lista: ${e}`) });
+                break;
             case "borrar":
-                await borrar(interaction, guild); break;
+                await borrar(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /cronpost borrar: ${e}`) });
+                break;
             case "showpost":
-                await showPost(interaction, guild); break;
+                await showPost(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /cronpost showpost: ${e}`) });
+                break;
         }
     } catch (e) {
         error(`Error ejecutando comando cronpost: ${e}`);

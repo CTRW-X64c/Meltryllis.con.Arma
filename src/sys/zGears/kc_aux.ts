@@ -3,6 +3,7 @@ import i18next from "i18next";
 import { notifyKC, notifyType } from "../../bgProcess/KanCron";
 import { maint, updateKCmant } from "../DB-Engine/links/KancolleBD";
 import { debug, error } from "../logging";
+import { getDtaApi } from "./_engineMeltApis"
 import emj from '../../../adds/otros/emojis.json'
 
 // ========================================================= fetchMaint ========================================================= //
@@ -328,6 +329,7 @@ interface presetsKC {
     mTimmer: number,
     ntfy: { ntf_30: boolean, ntf_15: boolean, ntf_end: boolean },
     url?: string,
+    foot?: string
 };
 
 export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
@@ -536,6 +538,25 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
                 ntfy: { ntf_30: false, ntf_15: false, ntf_end: false, },
                 urlPic: {}
             };
+        case "launched":
+            const launchDta = await getDtaApi<launchIn>("kancolle-launch");
+            if (!launchDta || !launchDta.ships.length) return null;
+
+            const txtLaun: string[] = [];
+            launchDta.ships.forEach(laun => txtLaun.push(`> ID: ${laun.id} \n**Nombre:** ${laun.name} \n**Type:** ${laun.type} \n**Class:** ${laun.class} \n**Astillero:** ${laun.builder} \n**Botadura**: ${laun.dateForm}`))
+
+            return {
+                title: { A: `🎉🎉 BIRTHDAYS 🎉🎉`, B: "TBA" },
+                desc: {
+                    ini: `## ${launchDta.today} \n\n${txtLaun.length ? txtLaun.join("\n\n") : ""}`,
+                    l30: "TBA", l15: "TBA", fn: "TBA"
+                },
+                field: { A: [] },
+                mTimmer: 0,
+                ntfy: { ntf_30: false, ntf_15: false, ntf_end: false, },
+                urlPic: {},
+                foot: "KanColle - JP Time: 03:00hrs"
+            }
         // ======================================== END ======================================== //
         default:
             error("[KanCron]: ALGO LLEGO AL DEFAULT DEL SWITCH!!")
@@ -544,17 +565,6 @@ export async function rawPreset(type: notifyType): Promise<presetsKC | null> {
 };
 
 // =========================================================== CALLDATAS =========================================================== //
-const EXTRACTOR_URL = process.env.MELT_API_URL || "http://127.0.0.1:3000";
-export async function getDtaApi<Int>(aGet: string) {
-    const callAPI = await fetch(`${EXTRACTOR_URL}/${aGet}`)
-    if (!callAPI) return null
-
-    const processDta = await callAPI.json() as Int
-    if (!processDta) return null
-
-    return processDta
-}
-
 interface senka { num: number, name: string, updatedIn: string, nameJP: string, isUpdate: boolean, top1: number, top5: number, top20: number, top100: number, top500: number }
 interface bonodere {
     number: number, nameJP: string, nameEN: string, update: boolean,
@@ -588,4 +598,16 @@ interface updateDta { // Update interface
     manteEmd: string | null,
     version?: string,
     tweTxt: { jp: string, es: string, en: string }
+}
+
+interface launchIn {
+    today: string,
+    ships: {
+        id: number,
+        name: string,
+        type: string,
+        class: string,
+        builder: string,
+        dateForm: string
+    }[]
 }

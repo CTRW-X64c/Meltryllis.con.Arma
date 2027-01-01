@@ -1,13 +1,31 @@
 // src/Events-Commands/commands/reddit.ts
-import { ChannelSelectMenuBuilder, ChatInputCommandInteraction, EmbedBuilder, Guild, LabelBuilder, MessageFlags, ModalBuilder, ModalSubmitInteraction, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
-import { addRedditFeed, getRedditFeeds, removeRedditFeed, RedditFeed } from "../../sys/DB-Engine/links/Reddit";
+import { AutocompleteInteraction, ChannelSelectMenuBuilder, ChatInputCommandInteraction, EmbedBuilder, Guild, GuildTextBasedChannel, LabelBuilder, MessageFlags, ModalBuilder, ModalSubmitInteraction, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { addRedditFeed, getRedditFeeds, removeRedditFeed, RedditFeed } from "../../sys/DB-Engine/follows/Reddit";
 import { error, debug } from "../../sys/logging";
-import { redditApi, reddSouceApi } from "../../sys/zGears/RedditApi";
 import { hasPermission } from "../../sys/zGears/mPermission";
 import i18next from "i18next";
 import { masterPerm } from "../../sys/zGears/auxiliares";
 import { getGuildLimits } from "../../sys/DB-Engine/links/noRules";
 import { countItems } from "../../sys/DB-Engine/database";
+import { callPost, redditBG } from "../../sys/zGears/_engineMeltApis";
+import { outBGprocess } from "../../sys/zGears/newAux";
+
+export async function redditList(auto: AutocompleteInteraction) {
+    const guild = auto.guildId;
+    if (!guild) { return auto.respond([]).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit Autocompletado: ${e.message}`); }); }
+
+    const focusedValue = auto.options.getFocused().toLowerCase().trim();
+    const getList = (await getRedditFeeds(guild)) ?? [];
+    const out = getList
+        .filter((x) => {
+            if (!focusedValue) return true;
+            return (x.subreddit_name.toLowerCase().includes(focusedValue) || String(x.id).includes(focusedValue));
+        })
+        .slice(0, 25)
+        .map((x) => ({ name: `ID: ${x.id} | ${x.subreddit_url.includes('/user/') ? 'u/' : 'r/'}${x.subreddit_name}`.slice(0, 75), value: String(x.id), }));
+
+    await auto.respond(out).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit Autocompletado: ${e.message}`); });
+};
 
 export async function registerRedditCommand() {
     const reddit = new SlashCommandBuilder()
@@ -17,9 +35,8 @@ export async function registerRedditCommand() {
         .addSubcommand(s => s.setName("seguir").setDescription(i18next.t("commands:reddit.slashBuilder.descripcion")))
         .addSubcommand(s => s.setName("lista").setDescription(i18next.t("commands:reddit.slashBuilder.lista")))
         .addSubcommand(s => s.setName("dejar").setDescription(i18next.t("commands:reddit.slashBuilder.dejar"))
-            .addStringOption(o => o.setName("url_reddit").setRequired(true).setDescription(i18next.t("commands:reddit.slashBuilder.id_canal"))))
-        .addSubcommand(s => s.setName("test").setDescription(i18next.t("commands:reddit.slashBuilder.test"))
-            .addStringOption(o => o.setName("url_reddit").setRequired(true).setDescription(i18next.t("commands:reddit.slashBuilder.id_canal"))));
+            .addStringOption(o => o.setName("lista").setDescription("Lista de subredits/users siguiendo").setRequired(true).setAutocomplete(true)))
+        .addSubcommand(s => s.setName("test").setDescription(i18next.t("commands:reddit.slashBuilder.test")));
     return [reddit] as SlashCommandBuilder[];
 }
 
@@ -38,16 +55,16 @@ export async function handleRedditCommand(interaction: ChatInputCommandInteracti
         const subcommand = interaction.options.getSubcommand();
         switch (subcommand) {
             case "seguir":
-                await SeguiRedditModal(interaction);
+                await SeguiRedditModal(interaction).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit seguir: ${e}`) });
                 break;
             case "lista":
-                await ListaReddit(interaction, guild);
+                await ListaReddit(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit lista: ${e}`) });
                 break;
             case "dejar":
-                await DejarReddit(interaction, guild);
+                await DejarReddit(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit dejar: ${e}`) });
                 break;
             case "test":
-                await TestReddit(interaction, guild);
+                await TestReddit(interaction, guild).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /reddit test: ${e}`) });
                 break;
         }
     } catch (e) {
@@ -119,26 +136,23 @@ async function SeguiRedditModal(i: ChatInputCommandInteraction) {
             return;
         }
 
-        const { name: resourceName, displayName, endpoint, resourceType } = resourceInfo;
+        const { name: resourceName, displayName, resourceType } = resourceInfo;
         const filterMode = (rawfilter[0] ?? 'all') as 'all' | 'media_only' | 'text_only';
 
-        const response = await redditApi.fetchAuthenticated(endpoint);
-        if (response.status === 404) {
+        let jsonUrl: string;
+        if (resourceType === 'subreddit') { jsonUrl = `https://www.reddit.com/r/${resourceName}`; }
+        else { jsonUrl = `https://www.reddit.com/user/${resourceName}`; }
+
+        const response = await callPost<redditBG>({ set: { link: jsonUrl, size: 1 }, terminal: "reddit_follow" }).catch(() => { error(`[Reddit Checker]: Fallo el recuperar links de API`); return null });
+        if (!response || !response.isOk || !response.lastPost || !response.listPost) {
             await submitInt.editReply({ content: i18next.t("commands:reddit.interacciones.add_not_found", { a1: resourceName }) });
             return;
         }
 
         const existingFeeds = await getRedditFeeds(guild.id);
-        if (existingFeeds.some(feed => feed.subreddit_name.toLowerCase() === resourceName.toLowerCase())) {
+        if (existingFeeds && existingFeeds.some(feed => feed.subreddit_name.toLowerCase() === resourceName.toLowerCase())) {
             await submitInt.editReply({ content: i18next.t("commands:reddit.interacciones.duplicado", { a1: displayName }) });
             return;
-        }
-
-        let jsonUrl: string;
-        if (resourceType === 'subreddit') {
-            jsonUrl = `https://www.reddit.com/r/${resourceName}/new.json`;
-        } else {
-            jsonUrl = `https://www.reddit.com/user/${resourceName}/submitted.json`;
         }
 
         const nsfwStatus = ch.isThread() ? ch.parent?.nsfw : ch.nsfw;
@@ -178,7 +192,7 @@ async function ListaReddit(interaction: ChatInputCommandInteraction, guild: Guil
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const feeds = await getRedditFeeds(guild.id);
 
-    if (feeds.length === 0) {
+    if (!feeds || feeds.length === 0) {
         await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.lista_vacia") });
         return;
     }
@@ -224,86 +238,51 @@ async function ListaReddit(interaction: ChatInputCommandInteraction, guild: Guil
 }
 
 // =============== SubDejar =============== //
-async function DejarReddit(interaction: ChatInputCommandInteraction, guild: Guild) {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const userInput = interaction.options.getString("url_reddit", true);
-    const resourceInfo = getRedditResourceInfo(userInput);
+async function DejarReddit(i: ChatInputCommandInteraction, guild: Guild) {
+    const id = i.options.getString("lista", true)
+    const numID = Number(id);
 
-    if (!resourceInfo) {
-        await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.url_invalida") });
+    if (!Number.isInteger(numID) || numID <= 0) {
+        await i.editReply({ content: "Parece que el usuario no existe o fue eliminado durante la generación de la lista.", }).catch(() => null);
         return;
     }
 
-    const { name: resourceName, displayName } = resourceInfo;
-
-    try {
-        const removed = await removeRedditFeed(guild.id, resourceName);
-        if (removed) {
-            await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.dejar_success", { a1: displayName }) });
-            debug(`Follow eliminado: ${displayName}`);
-        } else {
-            await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.dejar_error", { a1: displayName }) });
-        }
-    } catch (err) {
-        error(`Error al eliminar: ${displayName}: ${err}`);
-        await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.borrarSubs_error") });
-    }
+    const okErase = await removeRedditFeed({ guild: guild.id, id: numID });
+    if (okErase) { await i.editReply({ content: "Follow eliminado exitosamente!" }); }
+    else { await i.editReply({ content: "Ocurrio un error al eliminar el Follow!" }); }
 }
 
 // =============== SubTest =============== //
 async function TestReddit(interaction: ChatInputCommandInteraction, guild: Guild) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const userInput = interaction.options.getString("url_reddit", true);
-    const resourceInfo = getRedditResourceInfo(userInput);
 
-    if (!resourceInfo) {
-        await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.test_url_invalida") });
+    const channel = interaction.channel;
+    const ch: GuildTextBasedChannel | null = (channel && channel.isSendable() && !channel.isDMBased()) ? channel : null;
+    if (!ch) {
+        await interaction.editReply({ content: "No estas en un canal valido para enviar los post" }).catch(() => null);
         return;
     }
 
-    const { name: resName, displayName: dspName, resourceType: resType } = resourceInfo;
-    const feeds = await getRedditFeeds(guild.id);
-    const feed = feeds.find(f => f.subreddit_name.toLowerCase() === resName.toLowerCase());
-
-    if (!feed) {
-        await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.test_subreddit_error") });
+    const feeds = await getRedditFeeds(guild.id).catch(() => null);
+    if (!feeds) {
+        await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.test_subreddit_error") }).catch(() => null);
         return;
     }
 
-    await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.test_buscando", { a1: dspName }) });
+    await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.test_buscando") }).catch(() => null);
 
-    try {
-        const jsonData = await redditApi.getFeed({ souce: resName, type: resType, limit: 2 });
-        const latestPostData = jsonData.data.children[0]?.data;
-
-        if (!latestPostData) {
-            await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.test_noposts") });
-            return;
-        }
-        const canalClickeable = `<#${feed.channel_id}>`;
-        const channel = guild.channels.cache.get(feed.channel_id);
-        if (!channel || !channel.isTextBased()) {
-            await interaction.editReply({ content: i18next.t("common:Errores.noChannel", { a1: canalClickeable }) });
-            return;
-        }
-
-        const permalink = latestPostData.permalink;
-
-        const formattedUrl = `https://www.reddit.com${permalink}`;
-
-        await channel.send(i18next.t("commands:reddit.interacciones.test_ultimoPost", { a1: dspName, a2: latestPostData.title, a3: formattedUrl }));
-
-        await interaction.editReply({
-            content: i18next.t("commands:reddit.interacciones.test_pass", { a1: canalClickeable })
-        });
-
-    } catch (err) {
-        error(`Error en prueba de ${dspName}: ${err}`);
-        await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.test_error") });
+    for (const test of feeds) {
+        const jsonData = await callPost<redditBG>({ set: { link: test.subreddit_url, size: 1 }, terminal: "reddit_follow" }).catch(() => null);
+        if (!jsonData || !jsonData.isOk || !jsonData.listPost) continue;
+        await outBGprocess({ orgLink: jsonData.listPost[0].link, newLink: jsonData.listPost[0].link, sujeto: jsonData.listPost[0].user, ch, service: "reddit.com", guild: guild.id, title: "Reddit Post", nsfw: jsonData.listPost[0].isNsfw }).catch((e: any) => { error(`[Reddit Test]: Error al enviar. ERROR: ${e}`) });
+        await new Promise(resolve => setTimeout(resolve, 750));
     }
+
+    await interaction.editReply({ content: i18next.t("commands:reddit.interacciones.test_pass") });
 }
 
 // =============== Helpers =============== //
+type reddSouceApi = 'user' | 'subreddit';
 function getRedditResourceInfo(input: string): { name: string; displayName: string; endpoint: string; resourceType: reddSouceApi; } | null {
     const getNameReddit = (url: string) => {
         try {

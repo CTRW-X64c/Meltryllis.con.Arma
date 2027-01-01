@@ -49,16 +49,16 @@ export async function handleRolemojiCommand(interaction: ChatInputCommandInterac
         const subcommand = interaction.options.getSubcommand();
         switch (subcommand) {
             case "set":
-                await ComSet(interaction, guildId);
+                await ComSet(interaction, guildId).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /rolemoji set: ${e}`) });
                 break;
             case "remove":
-                await ComRemove(interaction, guildId.id);
+                await ComRemove(interaction, guildId.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /rolemoji remove: ${e}`) });
                 break;
             case "list":
-                await ComList(interaction, guildId.id);
+                await ComList(interaction, guildId.id).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /rolemoji list: ${e}`) });
                 break;
             default:
-                await interaction.reply({ content: i18next.t("commands:rolemoji.interacciones.subcommand_not_found"), flags: MessageFlags.Ephemeral });
+                await interaction.reply({ content: i18next.t("commands:rolemoji.interacciones.subcommand_not_found"), flags: MessageFlags.Ephemeral }).catch((e: any) => { error(`[COMMAND ERROR]: Error en comando /rolemoji switch: ${e}`) });
                 break;
         }
     } catch (err) {
@@ -130,7 +130,7 @@ async function ComList(interaction: ChatInputCommandInteraction, guildId: string
         .setColor("#0099ff")
         .setTitle(i18next.t("commands:rolemoji.interacciones.list_title"));
 
-    if (assignments.size === 0) {
+    if (!assignments || assignments.size === 0) {
         embed.setDescription(i18next.t("commands:rolemoji.interacciones.list_empty"));
     } else {
         let description = "";
